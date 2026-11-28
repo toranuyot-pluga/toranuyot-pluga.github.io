@@ -172,7 +172,7 @@ $("newBtn").onclick = async () => {
   const last = boards.reduce((m, b) => !m || b.end_date > m ? b.end_date : m, null);
   const start = last ? addDays(last, 1) : new Date().toISOString().slice(0, 10), end = addDays(start, 27);
   status("busy", "יוצר…");
-  const { data, error } = await sb.from("boards").insert({ title: `לוח ${dm(start)}–${dm(end)}`, start_date: start, end_date: end,
+  const { data, error } = await sb.from("boards").insert({ title: `לוח מ-${dm(start)} עד ${dm(end)}`, start_date: start, end_date: end,
     layout: { g: {}, n: {}, k: {}, fs: [] } }).select().single();
   if (error) { status("bad", "לא נוצר: " + error.message); return; }
   boards.unshift(data); status("ok", "נוצר ✓"); openBoard(data.id, true);
