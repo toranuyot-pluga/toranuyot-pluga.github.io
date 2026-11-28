@@ -400,3 +400,47 @@ window.__soldiersMain=(function(){
   render();
 });
 </script>
+<script type="module">
+// טעינה ושמירה מול Supabase. כל שינוי במסך נשמר אוטומטית (בלי כפתור נוסף), ורק השורות שהשתנו נשלחות.
+import { sb, requireEditor } from "./js/sb.js";
+const sync = document.getElementById("sync");
+const status = (cls, t) => { sync.className = "sync " + cls; sync.textContent = t; };
+const me = await requireEditor();
+if (me) {
+  const { data, error } = await sb.from("soldiers").select("id,data").order("updated_at");
+  if (error) { document.getElementById("boot").textContent = "שגיאה בטעינת הנתונים: " + error.message; throw error; }
+  const S = data.map(r => Object.assign({}, r.data, { _id: r.id }));
+  const clean = s => { const o = Object.assign({}, s); delete o._id; return o; };
+  let base = null, timer = null, busy = false, again = false;
+  async function flush(S) {
+    if (busy) { again = true; return; }
+    busy = true; status("busy", "שומר…");
+    try {
+      const now = new Map(S.filter(s => s._id).map(s => [s._id, JSON.stringify(clean(s))]));
+      for (const s of S.filter(s => !s._id)) {           // חייל חדש
+        const { data: row, error } = await sb.from("soldiers").insert({ data: clean(s) }).select("id").single();
+        if (error) throw error; s._id = row.id; now.set(row.id, JSON.stringify(clean(s)));
+      }
+      for (const [id, j] of now) if (base.get(id) !== j) { // חייל שהשתנה
+        const { error } = await sb.from("soldiers").update({ data: JSON.parse(j) }).eq("id", id);
+        if (error) throw error;
+      }
+      for (const id of base.keys()) if (!now.has(id)) {    // חייל שהוסר
+        const { error } = await sb.from("soldiers").delete().eq("id", id);
+        if (error) throw error;
+      }
+      base = now; status("ok", "נשמר ✓");
+    } catch (e) { status("bad", "לא נשמר: " + (e.message || e) + ". רענן את הדף ונסה שוב."); }
+    busy = false; if (again) { again = false; flush(S); }
+  }
+  window.__S = S;
+  window.__persist = S => {
+    if (!base) { base = new Map(S.filter(s => s._id).map(s => [s._id, JSON.stringify(clean(s))])); return; } // הציור הראשון: נקודת ההתחלה
+    clearTimeout(timer); timer = setTimeout(() => flush(S), 400);
+  };
+  document.getElementById("boot").hidden = true;
+  document.getElementById("app").hidden = false;
+  window.__soldiersMain();
+  status("ok", "מחובר: " + me.email);
+}
+</script>
