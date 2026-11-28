@@ -1,0 +1,402 @@
+<title>נתוני חיילים – טבלת תורנויות</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
+<style>
+/* Layout: editor-only roster grouped by department colour; tapping a soldier opens an edit sheet with permanent and temporary parts. Light-only, matching the sheet. */
+:root{
+  --bg:#ffffff; --fg:#1d2327; --muted:#5d6970; --line:#9aa3aa; --soft:#f2f4f6; --head:#1d2327;
+  --accent:#4a86e8; --temp:#633900; --temp-soft:#fff1cc; --off:#7a7f84; --off-soft:#e6e8ea;
+  --d-pt:#ea9999; --d-cs:#a4c2f4; --d-ks:#b4a7d6; --d-kk:#f9cb9c; --d-tc:#cccccc; --d-none:#eeeeee;
+  --f-display:"Rubik",system-ui,sans-serif; --f-body:"Assistant",system-ui,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.35;
+  padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px));padding-block:12px 40px}
+.wrap{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.demo{background:#fff4d6;color:#7a4b00;border:1px solid #d9a440;border-radius:8px;padding:6px 10px;font-weight:600;font-size:.85rem}
+h1,h2,h3{font-family:var(--f-display);margin:0}
+h1{font-size:1.2rem} h2{font-size:1.05rem} h3{font-size:.95rem}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.lock{font-size:.8rem;color:var(--muted);background:var(--soft);border-radius:99px;padding:2px 10px}
+button{font:inherit;font-weight:700;border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff}
+button.ghost{background:transparent;color:var(--accent)}
+button.link{border:none;background:none;color:var(--accent);padding:4px 6px;min-height:0}
+button:focus-visible,input:focus-visible,select:focus-visible,tr[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}
+th,td{border:1px solid var(--line);padding:5px 4px;text-align:center;vertical-align:middle}
+thead th{background:var(--head);color:#fff;font-weight:600;font-size:12px;position:sticky;top:env(safe-area-inset-top,0px);z-index:2}
+col.n{width:24%}
+td.name{text-align:right;font-weight:700}
+tr.dept td{font-family:var(--f-display);font-weight:700;text-align:right;font-size:12.5px;padding:3px 8px}
+tr.row{cursor:pointer}
+tr.row.off td:not(.name){background:var(--off-soft);color:var(--off)}
+.tag{display:inline-block;border-radius:4px;padding:0 5px;font-size:.74rem;font-weight:700;margin:1px}
+.tag.ex{background:#fde3e3;color:#7a1015}
+.tag.tmp{background:var(--temp-soft);color:var(--temp)}
+.unk{color:var(--muted);font-size:.78rem}
+/* edit sheet */
+.scrim{position:fixed;inset:0;background:rgba(20,26,30,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:14px 14px 0 0;
+  padding:16px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  display:flex;flex-direction:column;gap:14px}
+@media (min-width:700px){.scrim{align-items:center}.sheet{border-radius:14px}}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+fieldset{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:10px;margin:0}
+legend{font-family:var(--f-display);font-weight:700;padding:0 6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+label{font-size:.82rem;color:var(--muted);font-weight:600;display:flex;flex-direction:column;gap:4px}
+label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--fg);font-size:.95rem}
+input,select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-height:40px;width:100%}
+input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--accent)}
+.tlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.tlist li{background:var(--temp-soft);border-radius:6px;padding:7px 10px;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.hint{font-size:.82rem;color:var(--muted);margin:0}
+.alerts{border:1px solid #d9a440;background:#fffaf0;border-radius:8px;padding:8px 12px;display:flex;flex-direction:column;gap:4px}
+.alerts ul{margin:0;padding-inline-start:18px;font-size:.92rem}
+.alerts li.none{list-style:none;margin-inline-start:-18px;color:var(--muted)}
+.alerts button{font-weight:700}
+.views{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.vbtn{font:inherit;font-weight:600;font-size:.88rem;border:1px solid var(--line);background:var(--soft);color:var(--fg);border-radius:99px;padding:4px 12px;min-height:34px}
+.vbtn[aria-pressed="true"]{background:var(--head);color:#fff;border-color:var(--head)}
+tr.dept .cnt{font-family:var(--f-body);font-weight:600;font-size:.75rem;background:rgba(255,255,255,.6);border-radius:99px;padding:0 7px;margin-inline-start:6px}
+.saved{background:#e0f2e3;color:#14532d;border-radius:6px;padding:6px 10px;font-weight:700}
+/* Dark display (chosen in "הגדרות"; light is the default) */
+html.dark{
+  --bg:#12181b; --fg:#eef2f4; --muted:#ccd6db; --line:#3a4950; --soft:#1f292e; --head:#0b0f11;
+  --accent:#9cc4f5; --temp:#ffe08f; --temp-soft:#3a2c14; --off:#c8d2d7; --off-soft:#252d31;
+  --d-pt:#7a3b3b; --d-cs:#1d4e94; --d-ks:#5b4a8c; --d-kk:#7a4a1c; --d-tc:#4a4f53; --d-none:#2c3338; color-scheme:dark;
+}
+html.dark button:not(.ghost):not(.link):not(.vbtn):not(.thbtn){color:#0b1620}
+html.dark .demo{background:#3a2c14;color:#f0d39a;border-color:#8a6a2a}
+html.dark .tag.ex{background:#4a1f22;color:#ffc2c2}
+html.dark .saved{background:#173826;color:#b4f5c6}
+html.dark .alerts{background:#231c0f;border-color:#8a6a2a}
+html.dark tr.dept .cnt{background:rgba(0,0,0,.35)}
+html.dark .saved{background:#173826;color:#8fe0a6}
+html.dark input::placeholder{color:#a9b7be;opacity:1}
+.thbtn{font:inherit;font-weight:700;font-size:.85rem;border:1px solid var(--line);background:var(--soft);color:var(--fg);border-radius:99px;padding:4px 12px;min-height:34px}
+/* Text size and weight: chosen by each person, remembered on this device */
+html.w6 body,html.w6 body *{font-weight:700!important}
+html.w7 body,html.w7 body *{font-weight:800!important;-webkit-text-stroke:.45px currentColor}
+.setwin{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px}
+.setwin[hidden]{display:none!important}
+.setbox{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:16px;width:100%;max-width:420px;max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.setbox h2{margin:0} .setth:empty{display:none}
+.txbox{display:flex;flex-direction:column;gap:10px;padding-top:8px}
+.txrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.txrow>span{min-width:3.5em;font-weight:700}
+.txrow button.txb{font:inherit;font-weight:600;background:transparent!important;color:var(--fg)!important;border:1px solid var(--line);border-radius:8px;padding:4px 12px;min-height:36px;cursor:pointer}
+.txrow button.txb[aria-pressed="true"]{background:var(--fg)!important;color:var(--bg)!important;border-color:var(--fg)}
+.txrow label{display:flex;flex-direction:row;align-items:center;gap:4px;color:var(--fg);font-size:inherit}
+.txrow input{font:inherit;width:5em;min-height:36px;padding:4px 6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.back{font-size:.85rem;color:var(--accent);text-decoration:none;font-weight:700}
+.sync{font-size:.8rem;font-weight:700;border-radius:99px;padding:2px 10px}
+.sync.ok{background:#e0f2e3;color:#14532d}.sync.busy{background:var(--soft);color:var(--muted)}.sync.bad{background:#fde3e3;color:#a12b2b}
+#boot{padding:20px;text-align:center;color:var(--muted)}
+</style>
+
+<div id="boot">טוען נתונים…</div>
+<div class="wrap" dir="rtl" lang="he" id="app" hidden>
+  <div class="top">
+    <div><a href="./" class="back">→ ראשי</a><h1>נתוני חיילים</h1><span class="lock">גלוי לעורכים בלבד</span> <span id="sync" class="sync" role="status"></span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="thbtn" id="thBtn" type="button" title="בדוגמה בלבד. במערכת בוחרים במסך ההגדרות">☾ תצוגה כהה</button><button id="add">הוסף חייל</button></div>
+  </div>
+  <section class="alerts" aria-labelledby="h-al">
+    <h3 id="h-al">התראות</h3>
+    <ul id="alerts"></ul>
+  </section>
+  <div class="views" id="views" role="group" aria-label="סדר לפי"></div>
+  <table aria-label="חיילים">
+    <colgroup><col class="n"><col><col><col><col></colgroup>
+    <thead><tr><th>חייל</th><th>פטורים</th><th>סוג וסבב סגירה</th><th>מוחרג</th><th>העדפה</th></tr></thead>
+    <tbody id="tb"></tbody>
+  </table>
+  <p class="hint">תג צהוב = שינוי זמני פעיל. שורה אפורה = לא עולה לתורנויות. לחיצה על חייל פותחת עריכה.</p>
+</div>
+<div id="scrimHost"></div>
+
+<script>
+(function(){
+  // Editor screen: display is changed only on the settings screen. In the sample each page is separate, so this one stays light and regular
+  // (a choice saved here by an earlier version is cleared, since there is no control here to undo it).
+  try{["duty-text","duty-theme"].forEach(k=>localStorage.removeItem(k));}catch(e){}
+  const KEY="duty-text", SIZES=[[90,"קטן"],[100,"רגיל"],[120,"גדול"]], WEIGHTS=[[4,"רגיל"],[6,"מודגש"],[7,"שמן"]];
+  let st={z:100,w:4}; try{st=Object.assign(st,JSON.parse(localStorage.getItem(KEY)||"{}"));}catch(e){}
+  let host=document.getElementById("txHost");
+  if(!host){ // Text size and weight are changed only inside "הגדרות"; nothing on the working screens themselves
+    const th=document.getElementById("thBtn"), g=document.createElement("button"), m=document.createElement("div");
+    g.type="button"; g.className="thbtn"; g.id="setBtn"; g.textContent="⚙ הגדרות"; th.hidden=true; th.style.display="none";
+    m.className="setwin"; m.hidden=true; m.dir="rtl";
+    m.innerHTML='<div class="setbox" role="dialog" aria-modal="true" aria-label="הגדרות"><h2>הגדרות</h2><div class="setth"></div><div></div><button type="button" class="thbtn" id="setClose">סגור</button></div>';
+    document.body.appendChild(m); host=m.querySelector(".setbox").children[2];
+    
+    const shut=()=>{m.hidden=true; g.focus();};
+    g.onclick=()=>{m.hidden=false; m.querySelector("#setClose").focus();};
+    m.addEventListener("click",e=>{if(e.target===m||e.target.id==="setClose") shut();});
+    document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!m.hidden) shut();});
+  }
+  host.className="txbox";
+  host.innerHTML='<div class="txrow"><span>גודל</span>'+SIZES.map(s=>'<button type="button" class="txb" data-z="'+s[0]+'">'+s[1]+'</button>').join("")+'</div>'
+    +'<div class="txrow"><span>עובי</span>'+WEIGHTS.map(w=>'<button type="button" class="txb" data-w="'+w[0]+'">'+w[1]+'</button>').join("")
+    +'<button type="button" class="txb" data-reset="1">איפוס</button></div>';
+  const root=document.documentElement;
+  function apply(save){
+    if(![90,100,120].includes(st.z)) st.z=st.z>100?120:100; if(![4,6,7].includes(st.w)) st.w=4;
+    document.body.style.zoom=st.z/100; root.style.setProperty("--z",st.z/100); root.classList.toggle("big",st.z>100);
+    root.classList.toggle("w6",st.w===6); root.classList.toggle("w7",st.w===7);
+    host.querySelectorAll("[data-z]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.z===st.z));
+    host.querySelectorAll("[data-w]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.w===st.w));
+    if(save) try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}
+  }
+  host.addEventListener("click",e=>{const b=e.target.closest("button"); if(!b) return;
+    if(b.dataset.z) st.z=+b.dataset.z; if(b.dataset.w) st.w=+b.dataset.w; if(b.dataset.reset) st={z:100,w:4}; apply(true);});
+  apply(false);
+})();
+</script>
+
+<script>
+window.__soldiersMain=(function(){
+  const DEPTS=[['הפת"ק',"--d-pt"],["מחשוב","--d-cs"],['כ"ס',"--d-ks"],['קצ"ק',"--d-kk"],["טכני","--d-tc"],["ללא מחלקה","--d-none"]];
+  const S=window.__S; // נטען מ-Supabase
+  const KEY="duty-soldiers";
+  const persist=()=>window.__persist(S);
+  // Older saved demo data kept a separate discharge date: fold it into the single date
+  S.forEach(s=>{if(s.dis&&!s.leave) s.leave=s.dis; delete s.dis;});
+  // Closing rotation is two fields: type (1/3 or 11/3) and round (1, 2, 3 for 1/3; א, ב for 11/3). Older free text is read into them.
+  const ROUNDS={"1/3":["1","2","3"],"11/3":["א","ב"]};
+  S.forEach(s=>{if(s.rt!==undefined) return; const m=String(s.rot||"").match(/(11\/3|1\/3)\s*·?\s*(\S+)?/);
+    s.rt=m?m[1]:""; let r=m&&m[2]?m[2]:""; r=r==="ראשון"?"א":r==="שני"?"ב":r; s.rr=s.rt&&ROUNDS[s.rt].includes(r)?r:"";});
+  // The type is isolated left-to-right so the cell reads right to left as "1/3 · סבב 3"
+  const rotTxt=s=>s.rt?`<bdi dir="ltr">${s.rt}</bdi> · סבב ${s.rr||"?"}`:"—";
+  // Soldiers whose leaving date has passed drop out of the list on their own
+  {const t=new Date().toISOString().slice(0,10); for(let i=S.length-1;i>=0;i--) if(S[i].leave&&S[i].leave<=t) S.splice(i,1);}
+  const dmy=s=>{if(!s)return"";const [y,m,d]=s.split("-");return `${+d}.${+m}.${y.slice(2)}`;};
+  const dm=s=>{if(!s)return"";const [y,m,d]=s.split("-");return `${+d}.${+m}`;};
+  // Date ranges are isolated left-to-right so "25.11–27.11" never flips inside Hebrew text
+  const rng=(a,b)=>`<span dir="ltr" style="unicode-bidi:isolate;white-space:nowrap;display:inline-block">${dm(a)}${b?"–"+dm(b):""}</span>`;
+  const range=t=>t.to?rng(t.from,t.to):`מ-${rng(t.from)}`;
+  const col=d=>(DEPTS.find(x=>x[0]===d)||DEPTS[5])[1];
+  // ---- Views: how the list is grouped ----
+  const MON=["ינו","פבר","מרץ","אפר","מאי","יוני","יולי","אוג","ספט","אוק","נוב","דצמ"];
+  const enlTxt=v=>{if(!v) return ""; const [y,m]=v.split("-"); return `${MON[+m-1]} ${y.slice(2)}`;};
+  const VIEWS=[["dept","מחלקות"],["rot","סבבי סגירה"],["ex","פטורים"],["enl","ותק"],["harig","החרגות"],["g","מין"]];
+  let view="dept"; try{view=localStorage.getItem(KEY+"-view")||"dept";}catch(e){}
+  const today10=()=>new Date().toISOString().slice(0,10);
+  const activeTmp=(s,k)=>(s.tmp||[]).some(t=>t.k===k&&(!t.from||t.from<=today10())&&(!t.to||t.to>=today10()));
+  function groups(){
+    const by=(pairs,rest,restName)=>pairs.map(([n,f])=>[n,null,S.filter(f)]).concat(rest?[[restName,null,S.filter(rest)]]:[]);
+    if(view==="dept") return DEPTS.map(([dn,c])=>[dn,c,S.filter(s=>s.d===dn),"אין כרגע חיילים במחלקה"]);
+    if(view==="rot") return by([...["1","2","3"].map(r=>[`<bdi dir="ltr">1/3</bdi> · סבב ${r}`,s=>s.rt==="1/3"&&s.rr===r]),
+      ...["א","ב"].map(r=>[`<bdi dir="ltr">11/3</bdi> · סבב ${r}`,s=>s.rt==="11/3"&&s.rr===r])],s=>!s.rt||!s.rr,"בלי סבב סגירה");
+    if(view==="ex"){ // a soldier can appear in more than one exemption group
+      const any=s=>s.exK||s.exG||activeTmp(s,"exK")||activeTmp(s,"exG");
+      return by([["פטור קבוע ממטבח",s=>s.exK],["פטור קבוע משמירות",s=>s.exG],["פטור זמני ממטבח (פעיל)",s=>activeTmp(s,"exK")],["פטור זמני משמירות (פעיל)",s=>activeTmp(s,"exG")]],s=>!any(s),"ללא פטור");}
+    if(view==="enl"){ // oldest intake on top (closest to discharge), youngest at the bottom; no order inside an intake
+      const cyc=[...new Set(S.filter(s=>s.enl).map(s=>s.enl))].sort();
+      return cyc.map(v=>[`מחזור ${enlTxt(v)}`,null,S.filter(s=>s.enl===v)]).concat([["מחזור לא הוזן",null,S.filter(s=>!s.enl)]]);}
+    if(view==="harig") return by([["מוחרגי מרחק",s=>s.harig===true],["לא מוחרגים",s=>s.harig===false]],s=>s.harig==null,"לא הוזן");
+    if(view==="g") return by([["זכר",s=>s.g==="m"],["נקבה",s=>s.g==="f"]],s=>!s.g,"חסר: זכר/נקבה");
+    return [];
+  }
+  function drawViews(){
+    const el=document.getElementById("views");
+    el.innerHTML=`<span class="hint">סדר לפי:</span>`+VIEWS.map(([k,n])=>`<button class="vbtn" data-v="${k}" aria-pressed="${view===k}">${n}</button>`).join("");
+    el.querySelectorAll("button[data-v]").forEach(b=>b.onclick=()=>{view=b.dataset.v; try{localStorage.setItem(KEY+"-view",view);}catch(e){} drawViews(); render();});
+  }
+  function render(){
+    let h="";
+    // A department typed by hand that is not in the list yet gets its own group
+    S.forEach(s=>{if(s.d&&!DEPTS.some(x=>x[0]===s.d)) DEPTS.splice(DEPTS.length-1,0,[s.d,"--d-none"]);});
+    // Group the list by the chosen view; the name cell keeps the department colour in every view
+    groups().forEach(([gn,c,list,emptyTxt])=>{
+      h+=`<tr class="dept"><td colspan="5" style="background:${c?`var(${c})`:"var(--soft)"}">${gn} <span class="cnt">${list.length}</span></td></tr>`;
+      if(!list.length){ if(emptyTxt) h+=`<tr><td colspan="5" class="unk">${emptyTxt}</td></tr>`; return; }
+      list.forEach(s=>{ const c=col(s.d);
+        const tags=[];
+        if(!s.g) tags.push('<span class="tag ex">חסר: זכר/נקבה</span>');
+        if(s.exK) tags.push('<span class="tag ex">מטבח</span>');
+        if(s.exG) tags.push('<span class="tag ex">שמירות</span>');
+        (s.tmp||[]).forEach(t=>{
+          if(t.k==="rot"){
+            if(t.from) tags.push(`<span class="tag tmp">לא סוגר ${range(t)}</span>`);
+            if(t.instF) tags.push(`<span class="tag tmp">סוגר ${rng(t.instF,t.instT)}</span>`);
+          } else {
+            const det=t.t.includes(": ")?t.t.split(": ").slice(1).join(": "):"";
+            const lbl=t.k==="exK"?"פטור מטבח":t.k==="exG"?"פטור שמירות":t.k==="pot"?"פוטנציאל":t.t.split(": ")[0];
+            tags.push(`<span class="tag tmp">${lbl}${det?": "+det:""}${t.from?" · "+range(t):""}</span>`);
+          }
+        });
+        h+=`<tr class="row${s.off?" off":""}" tabindex="0" data-n="${s.n}">
+          <td class="name" style="background:var(${c})">${s.n}</td>
+          <td>${s.off?'<span class="unk">לא עולה</span>':(tags.join("")||"—")}</td>
+          <td>${rotTxt(s)}</td><td class="unk">${s.harig==null?"לא הוזן":(s.harig?"כן":"לא")}</td><td class="unk">${s.pref?"✓":"לא הוזן"}</td></tr>`;
+      });
+    });
+    persist();
+    // Alerts: soldiers within 3 months of their discharge/leaving date
+    const now=new Date(); now.setHours(0,0,0,0);
+    const lim=new Date(now); lim.setMonth(lim.getMonth()+3);
+    const soon=S.filter(s=>s.leave).map(s=>{const [y,m,d]=s.leave.split("-").map(Number);return {s,dt:new Date(y,m-1,d)};})
+      .filter(x=>x.dt>=now&&x.dt<=lim).sort((a,b)=>a.dt-b.dt);
+    const al=document.getElementById("alerts");
+    al.innerHTML=soon.length?soon.map(x=>{const days=Math.round((x.dt-now)/864e5);
+      return `<li><button class="link" data-al="${x.s.n}">${x.s.n}</button> · שחרור/עזיבה ${dmy(x.s.leave)} · עוד ${days} ימים</li>`;}).join("")
+      :'<li class="none">אין חיילים ב-3 החודשים שלפני שחרור או עזיבה.</li>';
+    al.querySelectorAll("button[data-al]").forEach(b=>b.onclick=()=>openEdit(S.find(s=>s.n===b.dataset.al)));
+    const tb=document.getElementById("tb"); tb.innerHTML=h;
+    tb.querySelectorAll("tr.row").forEach(r=>{const o=()=>openEdit(S.find(s=>s.n===r.dataset.n));
+      r.onclick=o; r.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();o();}};});
+  }
+  // Short confirmation that disappears by itself after a few seconds
+  let flashTimer=null;
+  function flash(t){
+    document.querySelectorAll(".wrap > .saved").forEach(x=>x.remove());
+    document.querySelector(".wrap").insertAdjacentHTML("afterbegin",`<div class="saved" role="status">${t}</div>`);
+    clearTimeout(flashTimer);
+    flashTimer=setTimeout(()=>document.querySelectorAll(".wrap > .saved").forEach(x=>x.remove()),3500);
+  }
+  const host=document.getElementById("scrimHost");
+  function close(){host.innerHTML="";}
+  function openEdit(s){
+    const isNew=!s; if(isNew) s={n:"",d:"ללא מחלקה",rot:"—",rt:"",rr:"",tmp:[]};
+    s.tmp=s.tmp||[];
+    const opts=DEPTS.map(([d])=>`<option value="${d.replace(/"/g,"&quot;")}">`).join("");
+    host.innerHTML=`<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="עריכת חייל">
+      <div class="sheet-head"><h2>${isNew?"חייל חדש":s.n}</h2><button class="link" id="x">סגור</button></div>
+      <fieldset><legend>קבוע</legend>
+        <div class="grid">
+          <label>שם<input id="fN" value="${s.n}"></label>
+          <label>מחלקה (בחירה או הקלדה)<input id="fD" list="fDs" value="${s.d.replace(/"/g,"&quot;")}" autocomplete="off"><datalist id="fDs">${opts}</datalist></label>
+          <label>סוג סגירה (בחירה או הקלדה)<input id="fRT" list="fRTs" value="${s.rt||""}" placeholder="1/3 או 11/3" autocomplete="off"><datalist id="fRTs"><option value="1/3"><option value="11/3"></datalist></label>
+          <label>סבב סגירה<input id="fRR" list="fRRs" value="${s.rr||""}" placeholder="${s.rt==="11/3"?"א או ב":s.rt==="1/3"?"1, 2 או 3":"בחר קודם סוג"}" autocomplete="off"><datalist id="fRRs">${(ROUNDS[s.rt]||[]).map(r=>`<option value="${r}">`).join("")}</datalist></label>
+          <label>מחזור גיוס (חודש ושנה)<input id="fEnl" type="month" value="${s.enl||""}"></label>
+          <label>תאריך שחרור/עזיבה (אם ידוע; למחיקה מנקים את השדה)<input id="fLeave" type="date" value="${s.leave||""}"></label>
+          <label>זכר/נקבה (חובה; בחירה או הקלדה)<input id="fGen" list="fGens" value="${s.g==="m"?"זכר":s.g==="f"?"נקבה":""}" placeholder="זכר או נקבה" autocomplete="off"><datalist id="fGens"><option value="זכר"><option value="נקבה"></datalist></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="fK"${s.exK?" checked":""}>פטור קבוע ממטבח</label>
+        <label class="chk"><input type="checkbox" id="fG"${s.exG?" checked":""}>פטור קבוע משמירות</label>
+        <label class="chk"><input type="checkbox" id="fH"${s.harig?" checked":""}>מוחרג (גר רחוק)</label>
+        <label class="chk"><input type="checkbox" id="fP"${s.pref?" checked":""}>העדפה (ותיק)</label>
+        <label class="chk"><input type="checkbox" id="fOff"${s.off?" checked":""}>לא עולה לתורנויות</label>
+        <label>סיבה / הערה<input id="fNote" value="${s.off||s.note||""}" placeholder='למשל: חודשיים כבוד'></label>
+      </fieldset>
+      <fieldset><legend>זמני</legend>
+        <p class="hint">כל שינוי זמני נגמר לבד בתאריך הסיום, ומופיע אוטומטית בטבלת הצדק.</p>
+        <ul class="tlist" id="tl"></ul>
+        <div class="grid">
+          <label>סוג (בחירה או הקלדה)<input id="tK" list="tKs" value="פטור מטבח" autocomplete="off"><datalist id="tKs"><option value="פטור מטבח"><option value="פטור משמירות"><option value="פוטנציאל מופחת"><option value="שינוי סבב"></datalist></label>
+          <label>מתאריך<input id="tF" type="date"></label>
+          <label>עד תאריך (ריק = עד להודעה)<input id="tT" type="date"></label>
+          <label>פרטים<input id="tD" placeholder="למשל: 2 שמירות, 0 מטבחים"></label>
+          <label class="instL" hidden>סוגר במקום, מתאריך (חמישי)<input id="tInstF" type="date"></label>
+          <label class="instL" hidden>סוגר במקום, עד תאריך (שבת)<input id="tInstT" type="date"></label>
+        </div>
+        <button class="ghost" id="tAdd">הוסף שינוי זמני</button>
+      </fieldset>
+      <div id="msg"></div>
+      <button id="save">שמור</button>
+      ${isNew?"":`<fieldset id="rmBox"><legend>הסרה מיידית</legend>
+        <p class="hint">מוציא את החייל מהרשימה עכשיו. לעזיבה בעתיד, הזן "תאריך עזיבה" בחלק "קבוע" ולחץ "שמור".</p>
+        <button class="ghost" id="rm" style="border-color:#a12b2b;color:#a12b2b">הסר עכשיו</button>
+        <div id="rmConfirm" hidden style="display:flex;flex-direction:column;gap:8px">
+          <p style="margin:0;font-weight:700;color:#a12b2b">להסיר את ${s.n} מהרשימה?</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="rmYes" style="background:#a12b2b;border-color:#a12b2b">כן, הסר</button><button class="ghost" id="rmNo">ביטול</button></div>
+        </div>
+      </fieldset>`}
+    </div></div>`;
+    const tl=document.getElementById("tl");
+    const drawT=()=>{tl.innerHTML=s.tmp.length?s.tmp.map((t,i)=>`<li><span>${t.t}${t.from?" · "+range(t):""}${t.instF?` · <b>סוגר במקום: ${rng(t.instF,t.instT)}</b>`:""}</span><button class="link" data-i="${i}">הסר</button></li>`).join(""):'<li style="background:var(--soft)">אין שינויים זמניים</li>';
+      tl.querySelectorAll("button[data-i]").forEach(b=>b.onclick=()=>{s.tmp.splice(+b.dataset.i,1);drawT();});
+      if(!isNew) render();};
+    drawT();
+    const names={exK:"פטור מטבח",exG:"פטור משמירות",pot:"פוטנציאל מופחת",rot:"שינוי סבב"};
+    // The round suggestions follow the chosen closing type
+    const fRT=document.getElementById("fRT"), fRR=document.getElementById("fRR");
+    fRT.oninput=()=>{const t=fRT.value.trim().replace(/\s/g,""), o=ROUNDS[t]||[];
+      document.getElementById("fRRs").innerHTML=o.map(r=>`<option value="${r}">`).join("");
+      fRR.placeholder=t==="11/3"?"א או ב":t==="1/3"?"1, 2 או 3":"בחר קודם סוג";
+      if(!o.includes(fRR.value.trim())) fRR.value="";};
+    const tIn=document.getElementById("tK");
+    // The type is typed or picked; read it into a known kind, or keep the typed text as its own kind
+    const kindOf=t=>/סבב/.test(t)?"rot":/פוטנציאל/.test(t)?"pot":/שמיר/.test(t)?"exG":/מטבח/.test(t)?"exK":"other";
+    const tKs={get value(){return kindOf(tIn.value);}};
+    tIn.oninput=()=>{document.querySelectorAll(".instL").forEach(l=>l.hidden=tKs.value!=="rot");};
+    // A year typed with two digits ("27") arrives as year 0027: read it as 2027
+    const val=id=>{const el=document.getElementById(id); let v=el.value;
+      if(el.type==="date"&&/^00\d\d-/.test(v)){v="20"+v.slice(2); el.value=v;} return v;};
+    const pending=()=>val("tF")||val("tT")||val("tD").trim()||(tKs.value==="rot"&&(val("tInstF")||val("tInstT")));
+    const addTemp=()=>{const k=tKs.value,d=val("tD").trim(),rot=k==="rot";
+      const bad=(a,b)=>a&&b&&a>b;
+      if(bad(val("tF"),val("tT"))||(rot&&bad(val("tInstF"),val("tInstT")))){
+        document.getElementById("msg").innerHTML='<p class="hint" style="color:#a12b2b;font-weight:700">תאריך הסיום מוקדם מתאריך ההתחלה. בדוק את התאריכים ונסה שוב.</p>';
+        return false;
+      }
+      s.tmp.push({k,t:(names[k]||tIn.value.trim()||"שינוי זמני")+(d?": "+d:""),from:val("tF"),to:val("tT"),instF:rot?val("tInstF"):"",instT:rot?val("tInstT"):""});
+      ["tF","tT","tD","tInstF","tInstT"].forEach(id=>document.getElementById(id).value="");
+      drawT();
+      document.getElementById("msg").innerHTML='<div class="saved">השינוי הזמני נוסף. הוא מופיע ברשימה למעלה ובשורה של החייל.</div>';
+      return true;};
+    document.getElementById("tAdd").onclick=addTemp;
+    document.getElementById("x").onclick=close;
+    document.getElementById("scrim").onclick=e=>{if(e.target.id==="scrim")close();};
+    document.getElementById("save").onclick=()=>{
+      const n=document.getElementById("fN").value.trim();
+      if(!n){document.getElementById("msg").innerHTML='<p class="hint">צריך שם כדי לשמור.</p>';return;}
+      const gv=document.getElementById("fGen").value.trim(), gCode=/נקב/.test(gv)?"f":/זכר/.test(gv)?"m":"";
+      if(!gCode){document.getElementById("msg").innerHTML='<p class="hint" style="color:#a12b2b;font-weight:700">צריך לבחור זכר או נקבה כדי לשמור.</p>';document.getElementById("fGen").focus();return;}
+      if(pending() && !addTemp()) return;
+      // Closing type and round must fit together: 1/3 → 1, 2, 3; 11/3 → א, ב (an empty type means no closing rotation)
+      const rt=document.getElementById("fRT").value.trim().replace(/\s/g,""), rr=document.getElementById("fRR").value.trim().replace(/^סבב\s*/,"");
+      if(rt&&!ROUNDS[rt]){document.getElementById("msg").innerHTML='<p class="hint" style="color:#a12b2b;font-weight:700">סוג סגירה יכול להיות 1/3 או 11/3.</p>';return;}
+      if(rt&&!ROUNDS[rt].includes(rr)){document.getElementById("msg").innerHTML=`<p class="hint" style="color:#a12b2b;font-weight:700">בסוג ${rt} הסבב יכול להיות ${ROUNDS[rt].join(", ")}.</p>`;return;}
+      s.n=n;s.d=document.getElementById("fD").value.trim()||"ללא מחלקה";s.rt=rt;s.rr=rt?rr:"";s.rot=rotTxt(s);
+      s.exK=document.getElementById("fK").checked;s.exG=document.getElementById("fG").checked;
+      const hC=document.getElementById("fH").checked, pC=document.getElementById("fP").checked;
+      s.harig=hC?true:(s.harig===true?false:s.harig); s.pref=pC?true:(s.pref===true?false:s.pref);
+      const note=document.getElementById("fNote").value.trim();
+      s.off=document.getElementById("fOff").checked?(note||"לא עולה לתורנויות"):null; if(!s.off) s.note=note;
+      const lv=val("fLeave"), today=new Date().toISOString().slice(0,10);
+      let msg="נשמר.";
+      if(lv && lv<=today){
+        const i=S.indexOf(s); if(i>=0) S.splice(i,1);
+        render(); close();
+        flash(`תאריך השחרור/העזיבה כבר הגיע, ולכן ${n} הוסר/ה מהרשימה.`);
+        return;
+      }
+      if(lv) s.leave=lv; else delete s.leave;
+      s.g=gCode;
+      const en=document.getElementById("fEnl").value; if(en) s.enl=en; else delete s.enl;
+      if(isNew) S.push(s);
+      render(); close();
+      flash(msg);
+    };
+  }
+  document.addEventListener("click",e=>{
+    const id=e.target&&e.target.id;
+    if(id==="rm"){document.getElementById("rmConfirm").hidden=false;}
+    if(id==="rmNo"){document.getElementById("rmConfirm").hidden=true;}
+    if(id==="rmUndo"){
+      const name=document.querySelector(".sheet h2").textContent;
+      const x=S.find(s=>s.n===name); if(x) delete x.leave;
+      render(); close();
+      flash(`העזיבה של ${name} בוטלה.`);
+    }
+    if(id==="rmYes"){
+      const name=document.querySelector(".sheet h2").textContent;
+      const i=S.findIndex(s=>s.n===name); if(i>=0) S.splice(i,1);
+      render(); close();
+      flash(`${name} הוסר/ה מהרשימה.`);
+    }
+  });
+  drawViews();
+  // Light by default; in the real system the editor picks this in "הגדרות" (the button is for the demo)
+  {const TH="duty-theme", b=document.getElementById("thBtn");
+   const set=t=>{document.documentElement.classList.toggle("dark",t==="dark"); b.textContent=t==="dark"?"☀ תצוגה בהירה":"☾ תצוגה כהה"; try{localStorage.setItem(TH,t);}catch(e){}};
+   let t="light"; try{t=localStorage.getItem(TH)||"light";}catch(e){} set(t);
+   b.onclick=()=>set(document.documentElement.classList.contains("dark")?"light":"dark");}
+  document.getElementById("add").onclick=()=>openEdit(null);
+  render();
+});
+</script>

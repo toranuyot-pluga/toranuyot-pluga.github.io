@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>טבלת תורנויות – כניסת עורכים</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
+<style>
+:root{--bg:#fff;--fg:#1d2327;--muted:#5d6970;--line:#9aa3aa;--soft:#f2f4f6;--accent:#4a86e8;--ok-bg:#e0f2e3;--ok:#14532d;--bad:#a12b2b;
+ --f-display:"Rubik",system-ui,sans-serif;--f-body:"Assistant",system-ui,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:16px;line-height:1.4;padding:16px max(14px,env(safe-area-inset-left,0px))}
+.wrap{max-width:460px;margin:8vh auto 0;display:flex;flex-direction:column;gap:14px}
+h1{font-family:var(--f-display);font-size:1.35rem;margin:0}
+p{margin:0}
+.hint{color:var(--muted);font-size:.92rem}
+.card{border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+label{display:flex;flex-direction:column;gap:6px;font-weight:600;color:var(--muted);font-size:.9rem}
+input{font:inherit;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-height:44px;direction:ltr;text-align:left}
+button,a.btn{font:inherit;font-weight:700;border-radius:8px;padding:10px 16px;min-height:44px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff;text-decoration:none;text-align:center;display:block}
+button.ghost{background:transparent;color:var(--accent)}
+button:disabled{opacity:.6;cursor:default}
+.msg{border-radius:8px;padding:8px 12px;font-weight:600}
+.msg.ok{background:var(--ok-bg);color:var(--ok)}
+.msg.bad{background:#fde3e3;color:var(--bad)}
+.who{background:var(--soft);border-radius:8px;padding:8px 12px}
+bdi{unicode-bidi:isolate}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>טבלת תורנויות · עורכים</h1>
+
+  <section class="card" id="loading"><p class="hint">טוען…</p></section>
+
+  <!-- לא מחובר: הזנת מייל, ונשלח קישור כניסה -->
+  <section class="card" id="login" hidden>
+    <p>כניסה לעורכים בלבד. מזינים מייל, ומקבלים במייל קישור כניסה חד-פעמי. אין סיסמה.</p>
+    <label>מייל<input id="email" type="email" autocomplete="email" inputmode="email" placeholder="name@gmail.com"></label>
+    <button id="send">שלח לי קישור כניסה</button>
+    <div id="loginMsg"></div>
+    <p class="hint">מתחברים פעם אחת בכל מכשיר ודפדפן, ונשארים מחוברים עד שלוחצים "התנתק".</p>
+  </section>
+
+  <!-- מחובר -->
+  <section class="card" id="home" hidden>
+    <div class="who">מחובר/ת בתור <bdi dir="ltr" id="me"></bdi></div>
+    <div id="notEditor" class="msg bad" hidden>המייל הזה לא ברשימת העורכים, ולכן אין גישה לעריכה. עורך קיים יכול להוסיף אותו במסך "הגדרות" → "עורכים".</div>
+    <nav id="menu" hidden style="display:flex;flex-direction:column;gap:10px">
+      <a class="btn" href="soldiers.html">נתוני חיילים</a>
+      <p class="hint">שאר המסכים (קליטה, שיבוץ, טבלת צדק, פרסום) ייתווספו בהמשך הבנייה.</p>
+    </nav>
+    <button class="ghost" id="out">התנתק</button>
+  </section>
+</main>
+
+<script type="module">
+import { sb, whoAmI } from "./js/sb.js";
+const $ = id => document.getElementById(id);
+const show = id => ["loading","login","home"].forEach(x => $(x).hidden = x !== id);
+
+async function draw() {
+  const me = await whoAmI();
+  if (!me) { show("login"); return; }
+  $("me").textContent = me.email;
+  $("notEditor").hidden = me.editor;
+  $("menu").hidden = !me.editor;
+  show("home");
+  // חזרה לדף שממנו נשלחנו לכניסה
+  const from = new URLSearchParams(location.search).get("from");
+  if (me.editor && from && /^[a-z0-9-]+\.html$/.test(from)) location.replace(from);
+}
+
+$("send").onclick = async () => {
+  const email = $("email").value.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $("loginMsg").innerHTML = '<div class="msg bad">המייל לא נראה תקין.</div>'; return; }
+  $("send").disabled = true;
+  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
+  $("send").disabled = false;
+  $("loginMsg").innerHTML = error
+    ? `<div class="msg bad">השליחה נכשלה: ${error.message}</div>`
+    : '<div class="msg ok">נשלח. פתח/י את המייל ולחץ/י על הקישור. הקישור פותח את האתר מחובר.</div>';
+};
+$("email").addEventListener("keydown", e => { if (e.key === "Enter") $("send").click(); });
+$("out").onclick = async () => { await sb.auth.signOut(); show("login"); };
+
+sb.auth.onAuthStateChange(() => draw());
+draw();
+</script>
+</body>
+</html>
