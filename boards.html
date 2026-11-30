@@ -100,6 +100,22 @@ bdi{unicode-bidi:isolate}
     <div class="tabs" role="group" aria-label="סוג לוח">
       <button class="tab" data-t="g" aria-pressed="true">לוח שמירות</button>
       <button class="tab" data-t="k" aria-pressed="false">לוח מטבחים</button>
+      <button class="tab" data-t="s" aria-pressed="false">שיבוץ</button>
+    </div>
+
+    <div id="sPane" hidden>
+      <div class="card">
+        <h2>הפעלת המנוע</h2>
+        <p class="hint">המנוע משבץ את החיילים מ"נתוני חיילים" במשבצות של הלוח הזה. הוא רץ בשרת של GitHub, לא במחשב שלך, ואפשר לסגור את הדף בזמן שהוא עובד.</p>
+        <p class="hint">💡 בשלב הזה המנוע לוקח בחשבון: סבבי סגירה, מוחרגים, פטורי מטבח ושמירות, "לא עולה לתורנויות", תאריך עזיבה, ותק, וכל חוקי המנוחה, המחלקות והפיזור. אילוצי חיילים (חופשות, בקשות) וטבלת הצדק ייכנסו בשלבים הבאים.</p>
+        <div class="row">
+          <label style="flex-direction:row;align-items:center;gap:6px;color:var(--fg)"><input type="radio" name="depth" value="full" checked style="min-height:0">מלא (כ-5 דקות, התוצאה הטובה ביותר)</label>
+          <label style="flex-direction:row;align-items:center;gap:6px;color:var(--fg)"><input type="radio" name="depth" value="quick" style="min-height:0">מהיר (כחצי דקה, לבדיקה)</label>
+        </div>
+        <div class="row"><button id="runBtn">הפעל שיבוץ</button><span id="runMsg"></span></div>
+      </div>
+      <div id="runsList" class="card"></div>
+      <div id="runView"></div>
     </div>
 
     <div id="gPane">
@@ -180,6 +196,8 @@ $("newBtn").onclick = async () => {
 
 function openBoard(id, fresh) {
   cur = boards.find(b => b.id === id); if (!cur) return;
+  shown = null; $("runView").innerHTML = ""; $("runMsg").textContent = "";
+  shown = null; .innerHTML = ""; .textContent = "";
   const L = cur.layout; L.g ||= {}; L.n ||= {}; L.k ||= {}; L.fs ||= [];
   // A new board: every Friday is joined with Saturday by default; the editor can untick it
   if (fresh) days(cur.start_date, cur.end_date).forEach(d => { if (dow(d) === 5 && d < cur.end_date && !L.fs.includes(d)) L.fs.push(d); });
@@ -191,7 +209,8 @@ function draw() {
   const L = cur.layout, ds = days(cur.start_date, cur.end_date), c = counts(L);
   $("totals").textContent = `${ds.length} ימים · ${c.g} שמירות של הפלוגה · ${c.n} נגד קשר · ${c.k} מטבחים`;
   document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-pressed", t.dataset.t === tab));
-  $("gPane").hidden = tab !== "g"; $("kPane").hidden = tab !== "k";
+  $("gPane").hidden = tab !== "g"; $("kPane").hidden = tab !== "k"; $("sPane").hidden = tab !== "s";
+  if (tab === "s") { drawRuns(); return; }
   if (tab === "g") {
     $("gBody").innerHTML = ds.map((d, i) => POS.map((p, j) => {
       const q = (L.g[d] && L.g[d][p]) || [], n = (L.n[d] && L.n[d][p]) || [], we = [4, 5, 6].includes(dow(d));
@@ -279,6 +298,61 @@ async function flush() {
   status(error ? "bad" : "ok", error ? "לא נשמר: " + error.message + ". רענן ונסה שוב." : "נשמר ✓");
 }
 window.addEventListener("beforeunload", e => { if (timer) { flush(); } });
+
+// ---- engine runs: start one, follow it, show the result ----
+const ST = { queued: "ממתין לשרת", running: "המנוע עובד…", done: "הסתיים", failed: "נכשל" };
+const hm = s => s ? new Date(s).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+let runs = [], shown = null, poll = null;
+async function drawRuns() {
+  if (!cur) return;
+  const { data, error } = await sb.from("runs").select("id,status,params,requested_by,created_at,started_at,finished_at,error,result").eq("board_id", cur.id).order("created_at", { ascending: false }).limit(10);
+  if (error) { $("runsList").innerHTML = `<div class="msg bad">שגיאה בטעינת הריצות: ${esc(error.message)}</div>`; return; }
+  runs = data;
+  const busy = runs.some(r => r.status === "queued" || r.status === "running");
+  $("runBtn").disabled = busy;
+  $("runsList").innerHTML = "<h2>ריצות של הלוח הזה</h2>" + (runs.length ? runs.map(r => {
+    const secs = r.result && r.result.seconds, c = r.result && r.result.checks;
+    const late = r.status === "queued" && Date.now() - Date.parse(r.created_at) > 180e3;
+    return `<div class="row" style="justify-content:space-between;border-top:1px solid var(--soft);padding-top:6px">
+      <div><b>${ST[r.status] || r.status}</b> · ${hm(r.created_at)} · ${r.params && r.params.steps < 9e6 ? "מהיר" : "מלא"}${secs != null ? ` · ${secs} שניות` : ""}
+        ${c ? ` · <span style="color:${c.hard ? "var(--bad)" : "#14532d"};font-weight:700">${c.hard ? `🚨 ${c.hard} בעיות קשיחות` : "✓ בלי בעיות קשיחות"}</span>${c.rank2 ? ` · ⚠ ${c.rank2} "רק אם אין ברירה"` : ""}` : ""}
+        ${r.error ? `<div class="msg bad">${esc(r.error)}</div>` : ""}
+        ${late ? '<div class="msg bad">הריצה מחכה יותר מ-3 דקות. ייתכן שמפתח GitHub לא תקין, או ש-GitHub עמוס. נסה שוב בעוד כמה דקות.</div>' : ""}</div>
+      ${r.status === "done" ? `<button class="ghost" data-show="${r.id}">הצג</button>` : ""}</div>`;
+  }).join("") : '<p class="hint">עוד לא הופעל המנוע על הלוח הזה.</p>');
+  $("runsList").querySelectorAll("[data-show]").forEach(b => b.onclick = () => showRun(runs.find(r => r.id === b.dataset.show)));
+  if (!shown && runs[0] && runs[0].status === "done") showRun(runs[0]);
+  clearTimeout(poll);
+  if (busy && tab === "s") { const id = cur.id; poll = setTimeout(() => { if (cur && cur.id === id && tab === "s") drawRuns(); }, 5000); }
+}
+$("runBtn").onclick = async () => {
+  await flush();
+  const quick = document.querySelector('input[name="depth"]:checked').value === "quick";
+  $("runBtn").disabled = true; $("runMsg").textContent = "שולח…";
+  const { error } = await sb.from("runs").insert({ board_id: cur.id, params: quick ? { steps: 2e6, seeds: 1 } : { steps: 9e6, seeds: 5 } });
+  $("runMsg").innerHTML = error ? `<span class="msg bad">לא נשלח: ${esc(error.message)}</span>` : "נשלח. הסטטוס מתעדכן לבד.";
+  shown = null; drawRuns();
+};
+function showRun(r) {
+  shown = r.id; const R = r.result; if (!R) return;
+  const ds = days(cur.start_date, cur.end_date), G = {}, K = {};
+  R.assign.forEach(a => { if (a.k === "g") ((G[a.date] ||= {})[a.pos] ||= {})[a.h] = a.who; else (K[a.d1] ||= []).push(a); });
+  const c = R.checks;
+  let h = `<div class="card"><h2>תוצאת השיבוץ · ${hm(r.finished_at)}</h2>
+    <div class="totals">${c.hard ? `🚨 ${c.hard} בעיות קשיחות` : "✓ אין בעיות קשיחות"} · ⚠ ${c.rank2} "רק אם אין ברירה" · ${c.overlaps.length} חפיפות במחלקה · ${c.sameDay} פעמים שני חיילים ממחלקה באותו יום · ${c.nocall} חלונות בלי כונן במחלקה</div>
+    <p class="hint">זו טיוטה לבדיקה בלבד. היא לא מתפרסמת לחיילים. עריכה, אישור ופרסום ייתווספו בשלבים הבאים.</p></div>`;
+  h += `<div class="tw"><table aria-label="שיבוץ שמירות"><colgroup><col class="d"><col class="w"><col class="p"><col><col><col><col><col><col></colgroup>
+    <thead><tr><th>תאריך</th><th>יום</th><th>עמדה</th>${["08–12","12–16","16–20","20–24","00–04","04–08"].map(x => `<th><bdi dir="ltr">${x}</bdi></th>`).join("")}</tr></thead><tbody>` +
+    ds.map(d => POS.map((p, j) => `<tr class="${j ? "mh" : "sg"}">${j ? "" : `<td class="dt" rowspan="2">${dm(d)}</td><td class="dw${[4,5,6].includes(dow(d)) ? " we" : ""}" rowspan="2">${DOW[dow(d)]}</td>`}<td class="pos">${p}</td>` +
+      HOURS.map(hh => { const w = G[d] && G[d][p] && G[d][p][hh]; const n = cur.layout.n[d] && cur.layout.n[d][p] && cur.layout.n[d][p].includes(hh);
+        return `<td style="${w ? "background:#fff;font-weight:700" : n ? "background:var(--green)" : "background:var(--soft)"}">${w ? esc(w) : n ? "נגד" : ""}</td>`; }).join("") + "</tr>").join("")).join("") + "</tbody></table></div>";
+  h += `<h2 style="margin-top:12px">מטבחים</h2><div class="tw"><table class="kt" aria-label="שיבוץ מטבחים"><colgroup><col class="d"><col class="w"><col></colgroup><thead><tr><th>תאריך</th><th>יום</th><th>תורנים</th></tr></thead><tbody>` +
+    Object.keys(K).sort().map(d => `<tr><td class="dt">${dm(d)}${K[d][0].d2 !== d ? `–${dm(K[d][0].d2)}` : ""}</td><td class="dw">${DOW[dow(d)]}${K[d][0].d2 !== d ? "–" + DOW[dow(K[d][0].d2)] : ""}</td><td style="font-weight:700">${K[d].map(a => esc(a.who)).join(" · ")}</td></tr>`).join("") + "</tbody></table></div>";
+  h += `<h2 style="margin-top:12px">כמה קיבל כל חייל</h2><div class="tw"><table aria-label="ספירה לפי חייל"><thead><tr><th>חייל</th><th>שמירות</th><th>יעד שמירות</th><th>מטבחים</th><th>יעד מטבחים</th></tr></thead><tbody>` +
+    R.counts.map(x => { const t = x.target || {}; const offG = t.g != null && x.g !== t.g, offK = t.k && (x.k < t.k[0] || x.k > t.k[1]);
+      return `<tr><td style="font-weight:700">${esc(x.n)}</td><td style="${offG ? "color:var(--bad);font-weight:700" : ""}">${x.g}</td><td>${t.g ?? "—"}</td><td style="${offK ? "color:var(--bad);font-weight:700" : ""}">${x.k}</td><td>${t.k ? (t.k[0] === t.k[1] ? t.k[0] : `${t.k[0]}–${t.k[1]}`) : "פטור"}</td></tr>`; }).join("") + "</tbody></table></div>";
+  $("runView").innerHTML = h;
+}
 
 await load();
 $("boot").hidden = true; $("app").hidden = false;
