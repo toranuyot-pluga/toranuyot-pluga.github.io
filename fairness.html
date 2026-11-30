@@ -70,6 +70,7 @@ bdi{unicode-bidi:isolate}
     <span><span class="sc zero">0</span> ניטרלי</span>
     <span><span class="tag">חסר</span> לא הגיע לפוטנציאל בגלל מחסור במשבצות (עדיפות, בלי חוב)</span>
   </div>
+  <div id="bigBox"></div>
   <table aria-label="טבלת צדק">
     <colgroup><col class="n"><col><col><col><col></colgroup>
     <thead><tr><th>חייל</th><th>שמירות</th><th>מטבחים</th><th>מחפה בוטל</th><th>חובות פתוחים</th></tr></thead>
@@ -113,7 +114,7 @@ const name = id => (SOL.find(x => x.id === id) || {}).n;
 function draw() {
   const L = active(), open = EV.filter(e => e.kind === "debt" && !e.closed_at);
   const deptNames = [...new Set(DEPTS.map(d => d[0]).concat(L.map(x => x.d)))];
-  let h = "", sg = 0, sk = 0;
+  let h = "", sg = 0, sk = 0; const bigs = [];
   deptNames.forEach(d => {
     const list = L.filter(x => x.d === d); if (!list.length) return;
     h += `<tr class="dept"><td colspan="5" style="background:var(${col(d)})">${esc(d)}</td></tr>`;
@@ -121,7 +122,9 @@ function draw() {
       const f = F[x.id] || {}; sg += f.bal_g || 0; sk += f.bal_k || 0;
       const owes = open.filter(e => e.soldier_id === x.id), owed = open.filter(e => e.other_id === x.id);
       const dl = owes.map(e => `חייב ${e.amount} ${TYPE[e.type]} ל${esc(name(e.other_id) || e.other_who)}`).concat(owed.map(e => `מגיע לו ${e.amount} ${TYPE[e.type]} מ${esc(name(e.soldier_id) || e.who)}`));
-      h += `<tr class="srow" tabindex="0" data-id="${x.id}"><td class="name" style="background:var(${col(x.d)})">${esc(x.n)}${f.note ? " 📝" : ""}</td>
+      const big = Math.abs(f.bal_g || 0) >= 4 || Math.abs(f.bal_k || 0) >= 4;
+      if (big && !f.big_ok) bigs.push(x.n);
+      h += `<tr class="srow" tabindex="0" data-id="${x.id}"><td class="name" style="background:var(${col(x.d)})">${esc(x.n)}${f.note ? " 📝" : ""}${big ? (f.big_ok ? ' <span class="tag" style="background:#e0f2e3;color:#14532d">4+ אושר</span>' : ' <span class="tag" style="background:#fde3e3;color:#9c1c1c">⚠ 4+ לאישור</span>') : ""}</td>
         <td>${sc(f.bal_g || 0)}${f.under_g ? ' <span class="tag">חסר</span>' : ""}</td>
         <td>${x.exK ? '<span class="hint">פטור</span>' : sc(f.bal_k || 0)}${f.under_k ? ' <span class="tag">חסר</span>' : ""}${f.extra_k ? ' <span class="tag">מטבח נוסף</span>' : ""}</td>
         <td>${f.cancelled_mh || ""}</td><td style="font-size:.82rem">${dl.join("<br>") || ""}</td></tr>`;
@@ -130,6 +133,7 @@ function draw() {
   // zero-sum check (2.1): the sum can differ from 0 only with an explanation (2.5, a soldier who left)
   h += `<tr class="sum"><td class="name">סכום</td><td>${num(sg)}</td><td>${num(sk)}</td><td colspan="2" style="font-weight:400;font-size:.82rem">${sg || sk ? "הסכום לא 0. זה תקין רק אם יש הסבר, למשל חייל שעזב עם חוב (2.5)." : "סכום אפס ✓"}</td></tr>`;
   $("tb").innerHTML = h;
+  $("bigBox").innerHTML = bigs.length ? `<div class="msg bad">⚠ יתרה של 4 ומעלה דורשת אישור רס"פ (2.4): ${bigs.map(esc).join(", ")}. לאישור: לוחצים על החייל ומסמנים "הרס"פ אישר".</div>` : "";
   $("tb").querySelectorAll("tr.srow").forEach(r => { const o = () => edit(r.dataset.id); r.onclick = o; r.onkeydown = e => { if (e.key === "Enter") o(); }; });
   $("debts").innerHTML = open.length ? open.map(e => `<div class="row" style="justify-content:space-between;border-top:1px solid var(--soft);padding-top:6px">
       <span><b>${esc(name(e.soldier_id) || e.who)}</b> חייב ${e.amount} ${TYPE[e.type]} ל<b>${esc(name(e.other_id) || e.other_who)}</b> · ${when(e.at)}${e.note ? ` · ${esc(e.note)}` : ""}</span>
@@ -145,7 +149,7 @@ function describe(e) {
   if (e.kind === "debt_closed") return e.closed_note || "";
   return "";
 }
-const LBL = { bal_g: "שמירות", bal_k: "מטבחים", under_g: "חסר בשמירות", under_k: "חסר במטבחים", cancelled_mh: "מחפה בוטל", extra_k: "מטבח נוסף", note: "הערה" };
+const LBL = { big_ok: "אישור 4+", bal_g: "שמירות", bal_k: "מטבחים", under_g: "חסר בשמירות", under_k: "חסר במטבחים", cancelled_mh: "מחפה בוטל", extra_k: "מטבח נוסף", note: "הערה" };
 const fmt = v => typeof v === "boolean" ? (v ? "כן" : "לא") : v == null || v === "" ? "—" : String(v);
 
 function sheet(html) { $("host").innerHTML = `<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`;
@@ -162,14 +166,19 @@ function edit(id) {
     </div>
     <label class="chk"><input type="checkbox" id="eUG"${f.under_g ? " checked" : ""}>לא הגיע לפוטנציאל בשמירות בגלל מחסור במשבצות</label>
     <label class="chk"><input type="checkbox" id="eUK"${f.under_k ? " checked" : ""}>לא הגיע לפוטנציאל במטבחים בגלל מחסור</label>
+    <label class="chk" id="eBigL"><input type="checkbox" id="eBig"${f.big_ok ? " checked" : ""}>הרס"פ אישר יתרה של 4 ומעלה (2.4)</label>
     <label class="chk"><input type="checkbox" id="eXK"${f.extra_k ? " checked" : ""}>עשה את "המטבח הנוסף" בחלוקה לא שווה</label>
     <label>הערה חופשית (לעורכים בלבד)<textarea id="eN" rows="2">${esc(f.note || "")}</textarea></label>
     <label>סיבת השינוי (לא חובה)<input id="eR" placeholder="למשל: יתרת פתיחה מהגיליון הישן"></label>
     <div id="eMsg"></div><button id="eSave">שמור</button>`);
   $("x").onclick = () => $("host").innerHTML = "";
+  $("eBig").onchange = () => $("eBig").dataset.touched = "1";
   $("eSave").onclick = async () => {
     const nv = { bal_g: +$("eG").value || 0, bal_k: x.exK ? f.bal_k : (+$("eK").value || 0), cancelled_mh: Math.max(0, +$("eM").value || 0),
       under_g: $("eUG").checked, under_k: $("eUK").checked, extra_k: $("eXK").checked, note: $("eN").value.trim() || null };
+    // a big balance needs a fresh approval whenever it changes, unless approved in this same save
+    const bigNow = Math.abs(nv.bal_g) >= 4 || Math.abs(nv.bal_k) >= 4, balChanged = nv.bal_g !== f.bal_g || nv.bal_k !== f.bal_k;
+    nv.big_ok = bigNow && ($("eBig").checked && (!balChanged || $("eBig").dataset.touched === "1"));
     const diff = Object.fromEntries(Object.keys(nv).filter(k => (f[k] ?? null) !== nv[k]).map(k => [k, [f[k] ?? null, nv[k]]]));
     if (!Object.keys(diff).length) { $("host").innerHTML = ""; return; }
     $("eSave").disabled = true; status("busy", "שומר…");
@@ -206,8 +215,8 @@ $("swapBtn").onclick = () => {
     EV.unshift(ev.data);
     if (upd) {
       const k = t === "g" ? "bal_g" : "bal_k";
-      const r1 = await sb.from("fairness").update({ [k]: (F[d][k] || 0) - a }).eq("soldier_id", d).select("*").single();
-      const r2 = await sb.from("fairness").update({ [k]: (F[c][k] || 0) + a }).eq("soldier_id", c).select("*").single();
+      const r1 = await sb.from("fairness").update({ [k]: (F[d][k] || 0) - a, big_ok: false }).eq("soldier_id", d).select("*").single();
+      const r2 = await sb.from("fairness").update({ [k]: (F[c][k] || 0) + a, big_ok: false }).eq("soldier_id", c).select("*").single();
       if (r1.data) F[d] = r1.data; if (r2.data) F[c] = r2.data;
       if (r1.error || r2.error) { status("bad", "החוב נרשם, אבל הציונים לא עודכנו: " + (r1.error || r2.error).message); draw(); return; }
     }

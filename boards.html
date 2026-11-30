@@ -339,6 +339,7 @@ function showRun(r) {
   const c = R.checks;
   let h = `<div class="card"><h2>תוצאת השיבוץ · ${hm(r.finished_at)}</h2>
     <div class="totals">${c.hard ? `🚨 ${c.hard} בעיות קשיחות` : "✓ אין בעיות קשיחות"} · ⚠ ${c.rank2} "רק אם אין ברירה" · ${c.overlaps.length} חפיפות במחלקה · ${c.sameDay} פעמים שני חיילים ממחלקה באותו יום · ${c.nocall} חלונות בלי כונן במחלקה</div>
+    ${(() => { const big = R.counts.filter(x => x.base && x.target && Math.abs(x.target.g - x.base.g) >= 4 || (x.base && x.base.k && Math.abs(x.target.k[0] - x.base.k[0]) >= 4)); return big.length ? `<div class="msg bad">⚠ יתרה של 4 ומעלה (דורשת אישור רס"פ, 2.4): ${big.map(x => esc(x.n)).join(", ")}. בדוק במסך "טבלת צדק".</div>` : ""; })()}
     <p class="hint">זו טיוטה לבדיקה בלבד. היא לא מתפרסמת לחיילים. עריכה, אישור ופרסום ייתווספו בשלבים הבאים.</p>
     <div class="row"><button class="ghost" id="closeBtn">סגירת לוח: עדכון טבלת הצדק לפי השיבוץ הזה</button></div>
     <div id="closeBox"></div></div>`;
@@ -390,7 +391,7 @@ async function closeBoard(r) {
     $("closeYes").disabled = true; $("closeMsg").textContent = "מעדכן…";
     const changes = {};
     for (const x of rows) {
-      const nv = { bal_g: x.g, under_g: x.ug, extra_k: x.xk };
+      const nv = { bal_g: x.g, under_g: x.ug, extra_k: x.xk, big_ok: false };
       if (!x.ex) Object.assign(nv, { bal_k: x.k, under_k: x.uk });
       const { error } = await sb.from("fairness").update(nv).eq("soldier_id", x.id);
       if (error) { $("closeMsg").innerHTML = `<div class="msg bad">נעצר באמצע (${esc(x.n)}): ${esc(error.message)}. מה שעודכן עד כאן נשמר.</div>`; return; }
