@@ -107,7 +107,7 @@ bdi{unicode-bidi:isolate}
       <div class="card">
         <h2>הפעלת המנוע</h2>
         <p class="hint">המנוע משבץ את החיילים מ"נתוני חיילים" במשבצות של הלוח הזה. הוא רץ בשרת של GitHub, לא במחשב שלך, ואפשר לסגור את הדף בזמן שהוא עובד.</p>
-        <p class="hint">💡 בשלב הזה המנוע לוקח בחשבון: סבבי סגירה, מוחרגים, פטורי מטבח ושמירות, "לא עולה לתורנויות", תאריך עזיבה, ותק, וכל חוקי המנוחה, המחלקות והפיזור. אילוצי חיילים (חופשות, בקשות) וטבלת הצדק ייכנסו בשלבים הבאים.</p>
+        <p class="hint">💡 בשלב הזה המנוע לוקח בחשבון: סבבי סגירה, מוחרגים, פטורי מטבח ושמירות, "לא עולה לתורנויות", תאריך עזיבה, ותק, וכל חוקי המנוחה, המחלקות והפיזור. גם האילוצים ממסך "אילוצי חיילים" (חופשות, בקשות, תורנויות שנקבעו מראש), פטורים זמניים מנתוני החיילים, וטבלת הצדק.</p>
         <div class="row">
           <label style="flex-direction:row;align-items:center;gap:6px;color:var(--fg)"><input type="radio" name="depth" value="full" checked style="min-height:0">מלא (כ-5 דקות, התוצאה הטובה ביותר)</label>
           <label style="flex-direction:row;align-items:center;gap:6px;color:var(--fg)"><input type="radio" name="depth" value="quick" style="min-height:0">מהיר (כחצי דקה, לבדיקה)</label>
@@ -338,7 +338,9 @@ function showRun(r) {
   R.assign.forEach(a => { if (a.k === "g") ((G[a.date] ||= {})[a.pos] ||= {})[a.h] = a.who; else (K[a.d1] ||= []).push(a); });
   const c = R.checks;
   let h = `<div class="card"><h2>תוצאת השיבוץ · ${hm(r.finished_at)}</h2>
-    <div class="totals">${c.hard ? `🚨 ${c.hard} בעיות קשיחות` : "✓ אין בעיות קשיחות"} · ⚠ ${c.rank2} "רק אם אין ברירה" · ${c.overlaps.length} חפיפות במחלקה · ${c.sameDay} פעמים שני חיילים ממחלקה באותו יום · ${c.nocall} חלונות בלי כונן במחלקה</div>
+    <div class="totals">${c.hard ? `🚨 ${c.hard} בעיות קשיחות` : "✓ אין בעיות קשיחות"} · ⚠ ${c.rank2} "רק אם אין ברירה" · ${c.overlaps.length} חפיפות במחלקה · ${c.sameDay} פעמים שני חיילים ממחלקה באותו יום · ${c.nocall} חלונות בלי כונן במחלקה${c.reqMiss ? ` · ${c.reqMiss.length} בקשות שלא כובדו` : ""}${c.pins != null ? ` · ${c.pins} תורנויות שנקבעו מראש` : ""}</div>
+    ${c.pinBad && c.pinBad.length ? `<div class="msg bad">🚨 תורנות שנקבעה מראש סותרת אילוץ קשיח: ${c.pinBad.map(([n, s]) => esc(n) + " " + slotTxt(R.assign[s])).join(", ")}. תקן במסך "אילוצי חיילים".</div>` : ""}
+    ${c.reqMiss && c.reqMiss.length ? `<div class="msg" style="background:#fff1cc;color:#633900">⚠ בקשות שלא כובדו: ${c.reqMiss.map(([n, s]) => esc(n) + " " + slotTxt(R.assign[s])).join(", ")}</div>` : ""}
     ${(() => { const big = R.counts.filter(x => x.base && x.target && Math.abs(x.target.g - x.base.g) >= 4 || (x.base && x.base.k && Math.abs(x.target.k[0] - x.base.k[0]) >= 4)); return big.length ? `<div class="msg bad">⚠ יתרה של 4 ומעלה (דורשת אישור רס"פ, 2.4): ${big.map(x => esc(x.n)).join(", ")}. בדוק במסך "טבלת צדק".</div>` : ""; })()}
     <p class="hint">זו טיוטה לבדיקה בלבד. היא לא מתפרסמת לחיילים. עריכה, אישור ופרסום ייתווספו בשלבים הבאים.</p>
     <div class="row"><button id="pubBtn">פרסם לחיילים</button><button class="ghost" id="closeBtn">סגירת לוח: עדכון טבלת הצדק לפי השיבוץ הזה</button></div>
@@ -371,6 +373,8 @@ async function publish(r) {
   if (R.checks.hard) warn.push(`🚨 ${R.checks.hard} בעיות קשיחות (משבצת שאי אפשר לשבץ בה את החייל)`);
   if (R.checks.rank2) warn.push(`⚠ ${R.checks.rank2} שיבוצים ב"רק אם אין ברירה"`);
   const unassigned = R.assign.filter(a => !a.who).length; if (unassigned) warn.push(`🚨 ${unassigned} משבצות בלי שם`);
+  if (R.checks.pinBad && R.checks.pinBad.length) { box.innerHTML = `<div class="msg bad">אי אפשר לפרסם: תורנות שנקבעה מראש סותרת אילוץ קשיח (25.11). תקן במסך "אילוצי חיילים" והפעל שיבוץ מחדש.</div>`; return; }
+  if (R.checks.reqMiss && R.checks.reqMiss.length) warn.push(`⚠ ${R.checks.reqMiss.length} בקשות שלא כובדו`);
   if (big.length) {
     box.innerHTML = `<div class="msg bad">אי אפשר לפרסם: יתרה של 4 ומעלה שלא אושרה (2.4): ${big.map(esc).join(", ")}. אשר במסך "טבלת צדק" ונסה שוב.</div>`; return;
   }
@@ -396,6 +400,8 @@ async function publish(r) {
     $("waCopy").onclick = async () => { try { await navigator.clipboard.writeText($("waMsg").value); $("waCopy").textContent = "הועתק ✓"; } catch { $("waMsg").select(); } };
   };
 }
+
+const slotTxt = a => a.k === "g" ? `${dm(a.date)} ${a.pos} ${String(a.h).padStart(2, "0")}:00` : `מטבח ${dm(a.d1)}`;
 
 // "סגירת לוח" (5.4, step 8): the new fairness balance of each soldier, from what this run assigned.
 // The table is based on what was actually done (2.1) — so the editor checks and fixes each row before applying.

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>אילוצי חיילים – טבלת תורנויות</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
+<style>
+/* Constraints the soldiers send before a table (1.6): approved vacation (hard), request (preference), duty fixed in advance. */
+:root{--bg:#fff;--fg:#1d2327;--muted:#5d6970;--line:#9aa3aa;--soft:#eef1f4;--accent:#4a86e8;--bad:#a12b2b;
+ --vac:#fde3e3;--vac-fg:#7a1015;--req:#fff1cc;--req-fg:#633900;--pin:#e3ecfd;--pin-fg:#1d3f7a;
+ --f-display:"Rubik",system-ui,sans-serif;--f-body:"Assistant",system-ui,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.35;padding:12px max(10px,env(safe-area-inset-left,0px)) 40px}
+.wrap{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+h1,h2{font-family:var(--f-display);margin:0} h1{font-size:1.2rem} h2{font-size:1.05rem}
+.back{font-size:.85rem;color:var(--accent);text-decoration:none;font-weight:700}
+.lock{font-size:.8rem;color:var(--muted);background:var(--soft);border-radius:99px;padding:2px 10px}
+.sync{font-size:.8rem;font-weight:700;border-radius:99px;padding:2px 10px}
+.sync.ok{background:#e0f2e3;color:#14532d}.sync.busy{background:var(--soft);color:var(--muted)}.sync.bad{background:var(--vac);color:var(--bad)}
+.hint{font-size:.85rem;color:var(--muted);margin:0}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+label{font-size:.82rem;color:var(--muted);font-weight:600;display:flex;flex-direction:column;gap:4px}
+input,select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-height:40px;width:100%}
+button{font:inherit;font-weight:700;border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff}
+button.ghost{background:transparent;color:var(--accent)}
+button.link{border:none;background:none;color:var(--accent);padding:2px 6px;min-height:0}
+button.danger{border-color:var(--bad);color:var(--bad);background:transparent}
+button:disabled{opacity:.6}
+.msg{border-radius:8px;padding:6px 10px;font-weight:700}
+.msg.bad{background:var(--vac);color:var(--bad)} .msg.ok{background:#e0f2e3;color:#14532d}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{font:inherit;font-weight:700;border:1px solid var(--line);background:var(--soft);color:var(--fg);border-radius:99px;padding:5px 14px;min-height:34px}
+.tab[aria-pressed="true"]{background:#1d2327;color:#fff;border-color:#1d2327}
+ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+ul.list li{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.kind{display:inline-block;border-radius:4px;padding:0 6px;font-size:.78rem;font-weight:700}
+.kind.vac{background:var(--vac);color:var(--vac-fg)} .kind.req{background:var(--req);color:var(--req-fg)} .kind.pin{background:var(--pin);color:var(--pin-fg)}
+bdi{unicode-bidi:isolate}
+#boot{padding:20px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="boot">טוען…</div>
+<div class="wrap" id="app" hidden>
+  <div><a href="./" class="back">→ ראשי</a><h1>אילוצי חיילים</h1><span class="lock">גלוי לעורכים בלבד</span> <span id="sync" class="sync" role="status"></span></div>
+  <p class="hint">מה שהחיילים שולחים לפני כל טבלה (1.6). המנוע לוקח את זה בחשבון בכל הפעלת שיבוץ. אפשר להקליד בכל שדה (5.1), למשל תאריך "25.11".</p>
+
+  <div class="card" id="form">
+    <h2 id="fTitle">אילוץ חדש</h2>
+    <div class="grid">
+      <label>חייל<input id="fWho" list="names" autocomplete="off" placeholder="הקלד או בחר"><datalist id="names"></datalist></label>
+      <label>סוג<input id="fKind" list="kinds" autocomplete="off" value="חופשה מאושרת"><datalist id="kinds"><option value="חופשה מאושרת"><option value="בקשה"><option value="תורנות שנקבעה מראש"></datalist></label>
+    </div>
+    <div id="rangeBox" class="grid">
+      <label id="d1L">מיום (יום החופש הראשון)<input id="fD1" placeholder="למשל 14.12"></label>
+      <label id="d2L">עד יום (כולל)<input id="fD2" placeholder="ריק = יום אחד"></label>
+    </div>
+    <div id="vacBox" class="grid">
+      <label>יציאה ביום שלפני, בשעה<input id="fOut" value="12:00" inputmode="numeric"></label>
+      <label>חזרה ביום שאחרי, בשעה<input id="fBack" placeholder="12:00 (מוחרג 15:00)" inputmode="numeric"></label>
+    </div>
+    <div id="pinBox" class="grid" hidden>
+      <label>תאריך<input id="pD" placeholder="למשל 24.12"></label>
+      <label>עמדה<input id="pPos" list="poss" value="ש.ג" autocomplete="off"><datalist id="poss"><option value="ש.ג"><option value="מחפה"><option value="מטבח"></datalist></label>
+      <label id="pHL">שעת התחלה<input id="pH" list="hours" placeholder="8, 12, 16, 20, 0 או 4" autocomplete="off"><datalist id="hours"><option value="08:00"><option value="12:00"><option value="16:00"><option value="20:00"><option value="00:00"><option value="04:00"></datalist></label>
+    </div>
+    <p class="hint" id="kindHint"></p>
+    <label>הערה (לא חובה)<input id="fNote" placeholder="למשל: אישור מ&quot;פ, חתונה של אח"></label>
+    <div id="fMsg"></div>
+    <div class="row"><button id="save">הוסף</button><button class="ghost" id="cancel" hidden>ביטול עריכה</button></div>
+  </div>
+
+  <div class="tabs" role="group" aria-label="מה להציג">
+    <button class="tab" data-f="next" aria-pressed="true">מהיום והלאה</button>
+    <button class="tab" data-f="all" aria-pressed="false">הכול</button>
+  </div>
+  <ul class="list" id="list"></ul>
+</div>
+
+<script type="module">
+import { sb, requireEditor } from "./js/sb.js";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const status = (cls, t) => { $("sync").className = "sync " + cls; $("sync").textContent = t; };
+const KIND = { vac: "חופשה מאושרת", req: "בקשה", pin: "תורנות שנקבעה מראש" };
+const DAYN = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+const addDays = (s, n) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const dow = s => new Date(s + "T00:00:00Z").getUTCDay();
+const dm = s => { const [, m, d] = s.split("-"); return `${+d}.${+m}`; };
+const todayIso = () => { const n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+// a typed date: "25.11", "25/11", "25.11.26", "2026-11-25" or just "25" (this month, or next if already past)
+function parseDate(v) {
+  v = (v || "").trim(); if (!v) return "";
+  if (/^\d{4}-\d\d-\d\d$/.test(v)) return v;
+  const m = v.match(/^(\d{1,2})(?:[./-](\d{1,2})(?:[./-](\d{2,4}))?)?$/); if (!m) return null;
+  const t = new Date(); let y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : t.getFullYear(), mo = m[2] ? +m[2] : t.getMonth() + 1, d = +m[1];
+  if (!m[2] && d < t.getDate()) { mo++; if (mo > 12) { mo = 1; y++; } }
+  if (!m[3] && m[2] && mo < t.getMonth() + 1 - 6) y++;              // "3.1" typed in November = next January
+  const iso = `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  return isNaN(Date.parse(iso)) || dm(iso) !== `${d}.${mo}` ? null : iso;
+}
+const parseHM = v => { v = (v || "").trim(); if (!v) return ""; const m = v.match(/^(\d{1,2})(?::?(\d\d))?$/); if (!m || +m[1] > 23 || (m[2] && +m[2] > 59)) return null; return `${String(+m[1]).padStart(2, "0")}:${m[2] || "00"}`; };
+const kindOf = v => /תורנ|מראש|קבוע/.test(v) ? "pin" : /בקש/.test(v) ? "req" : /חופש|חופ/.test(v) ? "vac" : null;
+
+const me = await requireEditor(); if (!me) throw 0;
+let SOL = [], CON = [], filter = "next", editing = null;
+async function load() {
+  const [s, c] = await Promise.all([sb.from("soldiers").select("id,data"), sb.from("constraints").select("*").order("d1")]);
+  const err = s.error || c.error; if (err) { $("boot").textContent = "שגיאה בטעינה: " + err.message; throw err; }
+  SOL = s.data.map(r => ({ id: r.id, ...r.data })).filter(x => !x.off); CON = c.data;
+  $("names").innerHTML = SOL.map(x => `<option value="${esc(x.n)}">`).join("");
+}
+const sol = id => SOL.find(x => x.id === id) || {};
+function kindUI() {
+  const k = kindOf($("fKind").value) || "vac", x = SOL.find(s => s.n === $("fWho").value.trim());
+  $("rangeBox").hidden = k === "pin"; $("vacBox").hidden = k !== "vac"; $("pinBox").hidden = k !== "pin";
+  $("pHL").hidden = /מטבח/.test($("pPos").value);
+  $("d1L").firstChild.textContent = k === "vac" ? "מיום (יום החופש הראשון)" : "מיום";
+  $("fBack").placeholder = x ? (x.harig ? "15:00 (מוחרג)" : "12:00") : "12:00 (מוחרג 15:00)";
+  $("kindHint").textContent = k === "vac" ? "חופשה מאושרת היא אילוץ קשיח. החייל יוצא ביום שלפני וחוזר ביום שאחרי, והשעות מסביב נחסמות לבד: השמירה האחרונה 20:00–24:00 בערב שלפני היציאה, וביום החזרה לא מוחרג מ-16:00 ומוחרג מ-20:00, בלי מטבח (1.6)."
+    : k === "req" ? "בקשה היא העדפה: המנוע מנסה לא לשבץ את החייל בימים האלה. אם אין ברירה, היא תופיע בבדיקה כ'בקשה שלא כובדה'."
+    : "חייל מסוים חייב לקבל משבצת מסוימת. המנוע משבץ אותה קודם, לא מזיז אותה, ובונה את שאר הטבלה סביבה (23.11). אם היא סותרת אילוץ קשיח, זה יוצג בתוצאה.";
+}
+["fKind", "fWho", "pPos"].forEach(id => $(id).addEventListener("input", kindUI));
+
+function describe(c) {
+  const range = c.d1 === c.d2 ? `${DAYN[dow(c.d1)]} ${dm(c.d1)}` : `<bdi dir="ltr">${dm(c.d1)}–${dm(c.d2)}</bdi>`;
+  if (c.kind === "vac") { const x = sol(c.soldier_id);
+    return `${range} · יוצא ${dm(addDays(c.d1, -1))} ב-${c.leave_hm || "12:00"}, חוזר ${dm(addDays(c.d2, 1))} ב-${c.return_hm || (x.harig ? "15:00" : "12:00")}`; }
+  if (c.kind === "pin") { const q = c.slot || {};
+    return q.k === "k" ? `מטבח ${DAYN[dow(q.d1)]} ${dm(q.d1)}` : `${esc(q.pos)} ${DAYN[dow(q.date)]} ${dm(q.date)} · <bdi dir="ltr">${String(q.h).padStart(2, "0")}:00–${String((+q.h + 4) % 24).padStart(2, "0")}:00</bdi>${+q.h < 8 ? ` (הלילה שאחרי ${dm(q.date)})` : ""}`; }
+  return `לא לשבץ ${range}`;
+}
+function draw() {
+  document.querySelectorAll("[data-f]").forEach(b => b.setAttribute("aria-pressed", b.dataset.f === filter));
+  const t = todayIso(), L = CON.filter(c => filter === "all" || c.d2 >= addDays(t, -1));
+  // a duty fixed in advance inside a soldier's own vacation (or the hours around it) is a hard conflict (25.11)
+  const clash = c => c.kind === "pin" && CON.some(v => v.kind === "vac" && v.soldier_id === c.soldier_id && (c.slot.date || c.slot.d1) >= addDays(v.d1, -1) && (c.slot.date || c.slot.d1) <= addDays(v.d2, 1));
+  $("list").innerHTML = L.length ? L.map(c => `<li><div><b>${esc(sol(c.soldier_id).n || "?")}</b> <span class="kind ${c.kind}">${KIND[c.kind]}</span><br>${describe(c)}${c.note ? ` · <span class="hint">${esc(c.note)}</span>` : ""}
+      ${clash(c) ? '<div class="msg bad">🚨 התורנות הזו בתוך החופשה של החייל או בשעות שמסביב לה.</div>' : ""}</div>
+      <div class="row"><button class="link" data-ed="${c.id}">ערוך</button><button class="link" data-rm="${c.id}" style="color:var(--bad)">הסר</button></div></li>`).join("")
+    : `<li class="hint">${filter === "all" ? "עוד אין אילוצים." : "אין אילוצים מהיום והלאה."}</li>`;
+  $("list").querySelectorAll("[data-ed]").forEach(b => b.onclick = () => edit(b.dataset.ed));
+  $("list").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => remove(b.dataset.rm, b));
+}
+function reset() {
+  editing = null; $("fTitle").textContent = "אילוץ חדש"; $("save").textContent = "הוסף"; $("cancel").hidden = true;
+  ["fWho", "fD1", "fD2", "fBack", "fNote", "pD", "pH"].forEach(id => $(id).value = ""); $("fOut").value = "12:00"; $("fKind").value = "חופשה מאושרת"; $("pPos").value = "ש.ג"; kindUI();
+}
+function edit(id) {
+  const c = CON.find(x => x.id === id); editing = c;
+  $("fTitle").textContent = "עריכת אילוץ"; $("save").textContent = "שמור"; $("cancel").hidden = false;
+  $("fWho").value = sol(c.soldier_id).n || ""; $("fKind").value = KIND[c.kind]; $("fNote").value = c.note || "";
+  $("fD1").value = dm(c.d1); $("fD2").value = c.d2 !== c.d1 ? dm(c.d2) : ""; $("fOut").value = c.leave_hm || "12:00"; $("fBack").value = c.return_hm || "";
+  if (c.kind === "pin") { const q = c.slot; $("pD").value = dm(q.date || q.d1); $("pPos").value = q.k === "k" ? "מטבח" : q.pos; $("pH").value = q.k === "g" ? `${String(q.h).padStart(2, "0")}:00` : ""; }
+  kindUI(); $("form").scrollIntoView({ behavior: "smooth" });
+}
+$("cancel").onclick = reset;
+$("save").onclick = async () => {
+  const bad = t => { $("fMsg").innerHTML = `<div class="msg bad">${t}</div>`; };
+  const x = SOL.find(s => s.n === $("fWho").value.trim()); if (!x) return bad("צריך לבחור חייל מהרשימה.");
+  const k = kindOf($("fKind").value); if (!k) return bad('סוג יכול להיות "חופשה מאושרת", "בקשה" או "תורנות שנקבעה מראש".');
+  const row = { soldier_id: x.id, kind: k, note: $("fNote").value.trim() || null, leave_hm: null, return_hm: null, slot: null };
+  if (k === "pin") {
+    const d = parseDate($("pD").value); if (!d) return bad("התאריך לא ברור. אפשר להקליד למשל 24.12.");
+    if (/מטבח/.test($("pPos").value)) row.slot = { k: "k", d1: d };
+    else { const pos = /מחפ/.test($("pPos").value) ? "מחפה" : /ש/.test($("pPos").value) ? "ש.ג" : null; const hm = parseHM($("pH").value), h = hm ? +hm.slice(0, 2) : NaN;
+      if (!pos) return bad("עמדה יכולה להיות ש.ג, מחפה או מטבח."); if (![8, 12, 16, 20, 0, 4].includes(h)) return bad("שעת ההתחלה של שמירה: 08, 12, 16, 20, 00 או 04.");
+      row.slot = { k: "g", pos, date: d, h }; }
+    row.d1 = row.d2 = d;
+  } else {
+    const d1 = parseDate($("fD1").value), d2 = $("fD2").value.trim() ? parseDate($("fD2").value) : d1;
+    if (!d1 || !d2) return bad("התאריך לא ברור. אפשר להקליד למשל 14.12 או 14/12."); if (d2 < d1) return bad("תאריך הסיום מוקדם מתאריך ההתחלה.");
+    row.d1 = d1; row.d2 = d2;
+    if (k === "vac") { const o = parseHM($("fOut").value), b = parseHM($("fBack").value);
+      if (o === null || b === null) return bad("השעה לא ברורה. אפשר להקליד למשל 12:00 או 20."); row.leave_hm = o && o !== "12:00" ? o : null; row.return_hm = b || null; }
+  }
+  $("save").disabled = true; status("busy", "שומר…");
+  const q = editing ? sb.from("constraints").update(row).eq("id", editing.id) : sb.from("constraints").insert(row);
+  const { data, error } = await q.select("*").single();
+  $("save").disabled = false;
+  if (error) { status("bad", "לא נשמר"); return bad("לא נשמר: " + esc(error.message)); }
+  CON = CON.filter(c => c.id !== data.id).concat(data).sort((a, b) => a.d1.localeCompare(b.d1));
+  $("fMsg").innerHTML = `<div class="msg ok">${editing ? "נשמר" : "נוסף"}: ${esc(x.n)} · ${KIND[k]}</div>`; status("ok", "נשמר ✓"); reset(); draw();
+};
+async function remove(id, btn) {
+  if (btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "בטוח? לחץ שוב להסרה"; return; }
+  const { error } = await sb.from("constraints").delete().eq("id", id);
+  if (error) { status("bad", "לא הוסר: " + error.message); return; }
+  CON = CON.filter(c => c.id !== id); status("ok", "הוסר ✓"); draw();
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-f]"); if (b) { filter = b.dataset.f; draw(); } });
+
+await load();
+$("boot").hidden = true; $("app").hidden = false;
+status("ok", "מחובר: " + me.email); reset(); draw();
+</script>
+</body>
+</html>
