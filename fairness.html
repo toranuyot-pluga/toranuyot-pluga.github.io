@@ -39,7 +39,7 @@ th,td{border:1px solid var(--line);padding:5px 4px;text-align:center;vertical-al
 thead th{background:var(--head);color:#fff;font-weight:600;font-size:12px}
 td.name{text-align:right;font-weight:700;padding-inline-start:8px}
 tr.dept td{font-family:var(--f-display);font-weight:700;text-align:right;font-size:12.5px;padding:3px 8px}
-tr.row{cursor:pointer} tr.row:hover td{outline:1px solid var(--accent);outline-offset:-1px}
+tr.srow{cursor:pointer} tr.srow:hover td{outline:1px solid var(--accent);outline-offset:-1px}
 col.n{width:26%}
 .sc{display:inline-block;min-width:2.4em;border-radius:6px;padding:1px 6px;font-weight:800}
 .sc.neg{background:var(--neg-bg);color:var(--neg)} .sc.pos{background:var(--pos-bg);color:var(--pos)} .sc.zero{color:var(--muted)}
@@ -121,7 +121,7 @@ function draw() {
       const f = F[x.id] || {}; sg += f.bal_g || 0; sk += f.bal_k || 0;
       const owes = open.filter(e => e.soldier_id === x.id), owed = open.filter(e => e.other_id === x.id);
       const dl = owes.map(e => `חייב ${e.amount} ${TYPE[e.type]} ל${esc(name(e.other_id) || e.other_who)}`).concat(owed.map(e => `מגיע לו ${e.amount} ${TYPE[e.type]} מ${esc(name(e.soldier_id) || e.who)}`));
-      h += `<tr class="row" tabindex="0" data-id="${x.id}"><td class="name" style="background:var(${col(x.d)})">${esc(x.n)}${f.note ? " 📝" : ""}</td>
+      h += `<tr class="srow" tabindex="0" data-id="${x.id}"><td class="name" style="background:var(${col(x.d)})">${esc(x.n)}${f.note ? " 📝" : ""}</td>
         <td>${sc(f.bal_g || 0)}${f.under_g ? ' <span class="tag">חסר</span>' : ""}</td>
         <td>${x.exK ? '<span class="hint">פטור</span>' : sc(f.bal_k || 0)}${f.under_k ? ' <span class="tag">חסר</span>' : ""}${f.extra_k ? ' <span class="tag">מטבח נוסף</span>' : ""}</td>
         <td>${f.cancelled_mh || ""}</td><td style="font-size:.82rem">${dl.join("<br>") || ""}</td></tr>`;
@@ -130,7 +130,7 @@ function draw() {
   // zero-sum check (2.1): the sum can differ from 0 only with an explanation (2.5, a soldier who left)
   h += `<tr class="sum"><td class="name">סכום</td><td>${num(sg)}</td><td>${num(sk)}</td><td colspan="2" style="font-weight:400;font-size:.82rem">${sg || sk ? "הסכום לא 0. זה תקין רק אם יש הסבר, למשל חייל שעזב עם חוב (2.5)." : "סכום אפס ✓"}</td></tr>`;
   $("tb").innerHTML = h;
-  $("tb").querySelectorAll("tr.row").forEach(r => { const o = () => edit(r.dataset.id); r.onclick = o; r.onkeydown = e => { if (e.key === "Enter") o(); }; });
+  $("tb").querySelectorAll("tr.srow").forEach(r => { const o = () => edit(r.dataset.id); r.onclick = o; r.onkeydown = e => { if (e.key === "Enter") o(); }; });
   $("debts").innerHTML = open.length ? open.map(e => `<div class="row" style="justify-content:space-between;border-top:1px solid var(--soft);padding-top:6px">
       <span><b>${esc(name(e.soldier_id) || e.who)}</b> חייב ${e.amount} ${TYPE[e.type]} ל<b>${esc(name(e.other_id) || e.other_who)}</b> · ${when(e.at)}${e.note ? ` · ${esc(e.note)}` : ""}</span>
       <button class="ghost" data-close="${e.id}">החוב הוחזר / סגור</button></div>`).join("") : '<p class="hint">אין חובות פתוחים.</p>';
