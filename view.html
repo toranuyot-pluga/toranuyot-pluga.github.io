@@ -43,6 +43,13 @@ td.hit{background:var(--hit)!important;outline:2px solid #b58900;outline-offset:
 td.flash{animation:fl 1s 3}
 @keyframes fl{50%{background:#ff9800}}
 col.d{width:44px} col.w{width:30px} col.p{width:42px}
+/* phone: full names, the table scrolls sideways while the date and day stay in place (5.2) */
+@media (max-width:620px){
+ .tw table[aria-label="שמירות"]{min-width:560px}
+ td.dt,td.dw,thead th:nth-child(-n+2){position:sticky;z-index:1}
+ td.dt,thead th:nth-child(1){right:0} td.dw,thead th:nth-child(2){right:44px}
+ thead th:nth-child(-n+2){z-index:3}
+}
 .kt td.kc{background:var(--kt);font-weight:700}
 .sc{display:inline-block;min-width:2.2em;border-radius:6px;padding:1px 6px;font-weight:800}
 .sc.neg{background:var(--neg-bg);color:var(--neg)} .sc.pos{background:var(--pos-bg);color:var(--pos)} .sc.zero{color:var(--muted)}
