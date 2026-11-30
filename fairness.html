@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>טבלת צדק – טבלת תורנויות</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
+<style>
+/* Fairness table (section 2): one balance per soldier for guards and for kitchens, debts between soldiers, and a log of every change. */
+:root{--bg:#fff;--fg:#1d2327;--muted:#5d6970;--line:#9aa3aa;--soft:#eef1f4;--head:#1d2327;--accent:#4a86e8;
+ --d-pt:#ea9999;--d-cs:#a4c2f4;--d-ks:#b4a7d6;--d-kk:#f9cb9c;--d-tc:#cccccc;--d-none:#eeeeee;
+ --neg:#9c1c1c;--neg-bg:#fde3e3;--pos:#14532d;--pos-bg:#e0f2e3;--bad:#a12b2b;
+ --f-display:"Rubik",system-ui,sans-serif;--f-body:"Assistant",system-ui,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.35;padding:12px max(10px,env(safe-area-inset-left,0px)) 40px}
+.wrap{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+h1,h2{font-family:var(--f-display);margin:0} h1{font-size:1.2rem} h2{font-size:1.05rem}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.back{font-size:.85rem;color:var(--accent);text-decoration:none;font-weight:700}
+.lock{font-size:.8rem;color:var(--muted);background:var(--soft);border-radius:99px;padding:2px 10px}
+.sync{font-size:.8rem;font-weight:700;border-radius:99px;padding:2px 10px}
+.sync.ok{background:var(--pos-bg);color:var(--pos)}.sync.busy{background:var(--soft);color:var(--muted)}.sync.bad{background:var(--neg-bg);color:var(--bad)}
+button{font:inherit;font-weight:700;border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff}
+button.ghost{background:transparent;color:var(--accent)}
+button.link{border:none;background:none;color:var(--accent);padding:2px 6px;min-height:0}
+button:disabled{opacity:.6;cursor:default}
+input,select,textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-height:40px;width:100%}
+input[type=checkbox]{width:20px;height:20px;min-height:0}
+label{font-size:.82rem;color:var(--muted);font-weight:600;display:flex;flex-direction:column;gap:4px}
+label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--fg);font-size:.95rem}
+.hint{font-size:.85rem;color:var(--muted);margin:0}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;align-items:end}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:.85rem;align-items:center}
+table{border-collapse:collapse;width:100%;font-size:14px;table-layout:fixed}
+th,td{border:1px solid var(--line);padding:5px 4px;text-align:center;vertical-align:middle}
+thead th{background:var(--head);color:#fff;font-weight:600;font-size:12px}
+td.name{text-align:right;font-weight:700;padding-inline-start:8px}
+tr.dept td{font-family:var(--f-display);font-weight:700;text-align:right;font-size:12.5px;padding:3px 8px}
+tr.row{cursor:pointer} tr.row:hover td{outline:1px solid var(--accent);outline-offset:-1px}
+col.n{width:26%}
+.sc{display:inline-block;min-width:2.4em;border-radius:6px;padding:1px 6px;font-weight:800}
+.sc.neg{background:var(--neg-bg);color:var(--neg)} .sc.pos{background:var(--pos-bg);color:var(--pos)} .sc.zero{color:var(--muted)}
+.tag{display:inline-block;border-radius:4px;padding:0 5px;font-size:.74rem;font-weight:700;margin:1px;background:#fff1cc;color:#633900}
+.sum td{font-weight:700;background:var(--soft)}
+.msg{border-radius:8px;padding:6px 10px;font-weight:700}
+.msg.bad{background:var(--neg-bg);color:var(--bad)} .msg.ok{background:var(--pos-bg);color:var(--pos)}
+ul.log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:.92rem}
+ul.log li{border-top:1px solid var(--soft);padding-top:6px}
+.scrim{position:fixed;inset:0;background:rgba(20,26,30,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:14px 14px 0 0;padding:16px;display:flex;flex-direction:column;gap:12px}
+@media (min-width:700px){.scrim{align-items:center}.sheet{border-radius:14px}}
+bdi{unicode-bidi:isolate}
+#boot{padding:20px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="boot">טוען…</div>
+<div class="wrap" id="app" hidden>
+  <div class="top">
+    <div><a href="./" class="back">→ ראשי</a><h1>טבלת צדק</h1><span class="lock">גלוי לעורכים בלבד</span> <span id="sync" class="sync" role="status"></span></div>
+    <div class="row"><button id="swapBtn">רישום החלפה / חוב</button></div>
+  </div>
+  <p class="hint">ציון = מה שבוצע פחות הפוטנציאל, כולל היתרה מהטבלאות הקודמות, לכל סוג בנפרד (2.5). המנוע לוקח את הציונים בחשבון בשיבוץ הבא. לחיצה על חייל פותחת עריכה.</p>
+  <div class="legend">
+    <span><span class="sc neg">‎−2</span> חוסר: יעשה יותר</span>
+    <span><span class="sc pos">+1</span> עודף: יעשה פחות</span>
+    <span><span class="sc zero">0</span> ניטרלי</span>
+    <span><span class="tag">חסר</span> לא הגיע לפוטנציאל בגלל מחסור במשבצות (עדיפות, בלי חוב)</span>
+  </div>
+  <table aria-label="טבלת צדק">
+    <colgroup><col class="n"><col><col><col><col></colgroup>
+    <thead><tr><th>חייל</th><th>שמירות</th><th>מטבחים</th><th>מחפה בוטל</th><th>חובות פתוחים</th></tr></thead>
+    <tbody id="tb"></tbody>
+  </table>
+  <div class="card"><h2>חובות פתוחים (החלפות בהוראת הרס"פ)</h2><div id="debts"></div></div>
+  <div class="card"><h2>מה השתנה</h2><ul class="log" id="log"></ul></div>
+</div>
+<div id="host"></div>
+
+<script type="module">
+import { sb, requireEditor } from "./js/sb.js";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const status = (cls, t) => { $("sync").className = "sync " + cls; $("sync").textContent = t; };
+const DEPTS = [['הפת"ק', "--d-pt"], ["מחשוב", "--d-cs"], ['כ"ס', "--d-ks"], ['קצ"ק', "--d-kk"], ["טכני", "--d-tc"]];
+const col = d => (DEPTS.find(x => x[0] === d) || [0, "--d-none"])[1];
+const TYPE = { g: "שמירות", k: "מטבחים" };
+const num = v => v < 0 ? `<bdi dir="ltr">−${-v}</bdi>` : v > 0 ? `+${v}` : "0";
+const sc = v => `<span class="sc ${v < 0 ? "neg" : v > 0 ? "pos" : "zero"}">${num(v)}</span>`;
+const when = s => new Date(s).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+
+const me = await requireEditor(); if (!me) throw 0;
+let SOL = [], F = {}, EV = [];
+async function load() {
+  const [s, f, e] = await Promise.all([
+    sb.from("soldiers").select("id,data"),
+    sb.from("fairness").select("*"),
+    sb.from("fairness_events").select("*").order("at", { ascending: false }).limit(200)]);
+  const err = s.error || f.error || e.error; if (err) { $("boot").textContent = "שגיאה בטעינה: " + err.message; throw err; }
+  SOL = s.data.map(r => ({ id: r.id, ...r.data }));
+  F = Object.fromEntries(f.data.map(r => [r.soldier_id, r]));
+  EV = e.data;
+  // a soldier added after the table was created gets a neutral row
+  const missing = SOL.filter(x => !F[x.id]).map(x => ({ soldier_id: x.id }));
+  if (missing.length) { const { data } = await sb.from("fairness").insert(missing).select("*"); (data || []).forEach(r => F[r.soldier_id] = r); }
+}
+const active = () => SOL.filter(x => !x.off);
+const name = id => (SOL.find(x => x.id === id) || {}).n;
+
+function draw() {
+  const L = active(), open = EV.filter(e => e.kind === "debt" && !e.closed_at);
+  const deptNames = [...new Set(DEPTS.map(d => d[0]).concat(L.map(x => x.d)))];
+  let h = "", sg = 0, sk = 0;
+  deptNames.forEach(d => {
+    const list = L.filter(x => x.d === d); if (!list.length) return;
+    h += `<tr class="dept"><td colspan="5" style="background:var(${col(d)})">${esc(d)}</td></tr>`;
+    list.forEach(x => {
+      const f = F[x.id] || {}; sg += f.bal_g || 0; sk += f.bal_k || 0;
+      const owes = open.filter(e => e.soldier_id === x.id), owed = open.filter(e => e.other_id === x.id);
+      const dl = owes.map(e => `חייב ${e.amount} ${TYPE[e.type]} ל${esc(name(e.other_id) || e.other_who)}`).concat(owed.map(e => `מגיע לו ${e.amount} ${TYPE[e.type]} מ${esc(name(e.soldier_id) || e.who)}`));
+      h += `<tr class="row" tabindex="0" data-id="${x.id}"><td class="name" style="background:var(${col(x.d)})">${esc(x.n)}${f.note ? " 📝" : ""}</td>
+        <td>${sc(f.bal_g || 0)}${f.under_g ? ' <span class="tag">חסר</span>' : ""}</td>
+        <td>${x.exK ? '<span class="hint">פטור</span>' : sc(f.bal_k || 0)}${f.under_k ? ' <span class="tag">חסר</span>' : ""}${f.extra_k ? ' <span class="tag">מטבח נוסף</span>' : ""}</td>
+        <td>${f.cancelled_mh || ""}</td><td style="font-size:.82rem">${dl.join("<br>") || ""}</td></tr>`;
+    });
+  });
+  // zero-sum check (2.1): the sum can differ from 0 only with an explanation (2.5, a soldier who left)
+  h += `<tr class="sum"><td class="name">סכום</td><td>${num(sg)}</td><td>${num(sk)}</td><td colspan="2" style="font-weight:400;font-size:.82rem">${sg || sk ? "הסכום לא 0. זה תקין רק אם יש הסבר, למשל חייל שעזב עם חוב (2.5)." : "סכום אפס ✓"}</td></tr>`;
+  $("tb").innerHTML = h;
+  $("tb").querySelectorAll("tr.row").forEach(r => { const o = () => edit(r.dataset.id); r.onclick = o; r.onkeydown = e => { if (e.key === "Enter") o(); }; });
+  $("debts").innerHTML = open.length ? open.map(e => `<div class="row" style="justify-content:space-between;border-top:1px solid var(--soft);padding-top:6px">
+      <span><b>${esc(name(e.soldier_id) || e.who)}</b> חייב ${e.amount} ${TYPE[e.type]} ל<b>${esc(name(e.other_id) || e.other_who)}</b> · ${when(e.at)}${e.note ? ` · ${esc(e.note)}` : ""}</span>
+      <button class="ghost" data-close="${e.id}">החוב הוחזר / סגור</button></div>`).join("") : '<p class="hint">אין חובות פתוחים.</p>';
+  $("debts").querySelectorAll("[data-close]").forEach(b => b.onclick = () => closeDebt(b.dataset.close));
+  const KIND = { debt: "החלפה / חוב", manual: "תיקון ידני", close: "סגירת לוח", debt_closed: "חוב נסגר" };
+  $("log").innerHTML = EV.slice(0, 40).map(e => `<li><b>${KIND[e.kind] || e.kind}</b> · ${when(e.at)} · ${esc(e.by || "")}<br>${esc(describe(e))}${e.note ? ` · הערה: ${esc(e.note)}` : ""}</li>`).join("") || '<li class="hint">עוד אין שינויים.</li>';
+}
+function describe(e) {
+  if (e.kind === "debt") return `${name(e.other_id) || e.other_who} כיסה ${e.amount} ${TYPE[e.type]} של ${name(e.soldier_id) || e.who}` + (e.data && e.data.nums === false ? " (בלי שינוי במספרים)" : "");
+  if (e.kind === "manual" && e.data) return `${name(e.soldier_id) || e.who}: ` + Object.entries(e.data).map(([k, v]) => `${LBL[k] || k} ${fmt(v[0])} ← ${fmt(v[1])}`).join(", ");
+  if (e.kind === "close" && e.data) return `${e.data.title || ""}: עודכנו ${Object.keys(e.data.changes || {}).length} חיילים`;
+  if (e.kind === "debt_closed") return e.closed_note || "";
+  return "";
+}
+const LBL = { bal_g: "שמירות", bal_k: "מטבחים", under_g: "חסר בשמירות", under_k: "חסר במטבחים", cancelled_mh: "מחפה בוטל", extra_k: "מטבח נוסף", note: "הערה" };
+const fmt = v => typeof v === "boolean" ? (v ? "כן" : "לא") : v == null || v === "" ? "—" : String(v);
+
+function sheet(html) { $("host").innerHTML = `<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`;
+  $("scrim").onclick = e => { if (e.target.id === "scrim") $("host").innerHTML = ""; }; }
+
+function edit(id) {
+  const x = SOL.find(s => s.id === id), f = F[id];
+  sheet(`<div class="row" style="justify-content:space-between"><h2>${esc(x.n)}</h2><button class="link" id="x">סגור</button></div>
+    <p class="hint">העורך יכול לתקן כל ערך (2.5, עקרון עריכה). כל שינוי נרשם ב"מה השתנה".</p>
+    <div class="grid">
+      <label>ציון שמירות<input id="eG" type="number" step="1" value="${f.bal_g}"></label>
+      <label>ציון מטבחים<input id="eK" type="number" step="1" value="${f.bal_k}"${x.exK ? " disabled title='פטור מטבח'" : ""}></label>
+      <label>מחפות שבוטלו לו<input id="eM" type="number" min="0" step="1" value="${f.cancelled_mh}"></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="eUG"${f.under_g ? " checked" : ""}>לא הגיע לפוטנציאל בשמירות בגלל מחסור במשבצות</label>
+    <label class="chk"><input type="checkbox" id="eUK"${f.under_k ? " checked" : ""}>לא הגיע לפוטנציאל במטבחים בגלל מחסור</label>
+    <label class="chk"><input type="checkbox" id="eXK"${f.extra_k ? " checked" : ""}>עשה את "המטבח הנוסף" בחלוקה לא שווה</label>
+    <label>הערה חופשית (לעורכים בלבד)<textarea id="eN" rows="2">${esc(f.note || "")}</textarea></label>
+    <label>סיבת השינוי (לא חובה)<input id="eR" placeholder="למשל: יתרת פתיחה מהגיליון הישן"></label>
+    <div id="eMsg"></div><button id="eSave">שמור</button>`);
+  $("x").onclick = () => $("host").innerHTML = "";
+  $("eSave").onclick = async () => {
+    const nv = { bal_g: +$("eG").value || 0, bal_k: x.exK ? f.bal_k : (+$("eK").value || 0), cancelled_mh: Math.max(0, +$("eM").value || 0),
+      under_g: $("eUG").checked, under_k: $("eUK").checked, extra_k: $("eXK").checked, note: $("eN").value.trim() || null };
+    const diff = Object.fromEntries(Object.keys(nv).filter(k => (f[k] ?? null) !== nv[k]).map(k => [k, [f[k] ?? null, nv[k]]]));
+    if (!Object.keys(diff).length) { $("host").innerHTML = ""; return; }
+    $("eSave").disabled = true; status("busy", "שומר…");
+    const { data, error } = await sb.from("fairness").update(nv).eq("soldier_id", id).select("*").single();
+    if (error) { $("eMsg").innerHTML = `<div class="msg bad">לא נשמר: ${esc(error.message)}</div>`; $("eSave").disabled = false; status("bad", "לא נשמר"); return; }
+    F[id] = data;
+    const ev = await sb.from("fairness_events").insert({ kind: "manual", soldier_id: id, who: x.n, data: diff, note: $("eR").value.trim() || null }).select("*").single();
+    if (!ev.error) EV.unshift(ev.data);
+    $("host").innerHTML = ""; status("ok", "נשמר ✓"); draw();
+  };
+}
+
+$("swapBtn").onclick = () => {
+  const opts = active().map(x => `<option value="${x.id}">${esc(x.n)}</option>`).join("");
+  sheet(`<div class="row" style="justify-content:space-between"><h2>רישום החלפה בהוראת הרס"פ</h2><button class="link" id="x">סגור</button></div>
+    <p class="hint">המחליף מקבל קרדיט, והמוחלף בחוסר וחייב להחזיר לו (2.2). החלפה חברית לא נרשמת.</p>
+    <div class="grid">
+      <label>מי הוחלף (החייב)<select id="sD"><option value="">בחר…</option>${opts}</select></label>
+      <label>מי החליף (מגיע לו)<select id="sC"><option value="">בחר…</option>${opts}</select></label>
+      <label>סוג<select id="sT"><option value="g">שמירות</option><option value="k">מטבחים</option></select></label>
+      <label>כמה<input id="sA" type="number" min="1" step="1" value="1"></label>
+    </div>
+    <label>הערה (לא חובה)<input id="sN" placeholder="למשל: גימלים 25.11, ש.ג 08–12"></label>
+    <label class="chk"><input type="checkbox" id="sU" checked>לעדכן גם את הציונים (להוריד את הסימון אם היתרות שהוזנו כבר כוללות את החוב)</label>
+    <div id="sMsg"></div><button id="sSave">רשום</button>`);
+  $("x").onclick = () => $("host").innerHTML = "";
+  $("sSave").onclick = async () => {
+    const d = $("sD").value, c = $("sC").value, t = $("sT").value, a = Math.max(1, +$("sA").value || 1), upd = $("sU").checked;
+    if (!d || !c || d === c) { $("sMsg").innerHTML = '<div class="msg bad">צריך לבחור שני חיילים שונים.</div>'; return; }
+    $("sSave").disabled = true; status("busy", "שומר…");
+    const ev = await sb.from("fairness_events").insert({ kind: "debt", soldier_id: d, other_id: c, who: name(d), other_who: name(c), type: t, amount: a,
+      note: $("sN").value.trim() || null, data: { nums: upd } }).select("*").single();
+    if (ev.error) { $("sMsg").innerHTML = `<div class="msg bad">לא נשמר: ${esc(ev.error.message)}</div>`; $("sSave").disabled = false; return; }
+    EV.unshift(ev.data);
+    if (upd) {
+      const k = t === "g" ? "bal_g" : "bal_k";
+      const r1 = await sb.from("fairness").update({ [k]: (F[d][k] || 0) - a }).eq("soldier_id", d).select("*").single();
+      const r2 = await sb.from("fairness").update({ [k]: (F[c][k] || 0) + a }).eq("soldier_id", c).select("*").single();
+      if (r1.data) F[d] = r1.data; if (r2.data) F[c] = r2.data;
+      if (r1.error || r2.error) { status("bad", "החוב נרשם, אבל הציונים לא עודכנו: " + (r1.error || r2.error).message); draw(); return; }
+    }
+    $("host").innerHTML = ""; status("ok", "נרשם ✓"); draw();
+  };
+};
+
+async function closeDebt(id) {
+  const e = EV.find(v => v.id === id);
+  sheet(`<h2>סגירת חוב</h2><p>${esc(name(e.soldier_id) || e.who)} חייב ${e.amount} ${TYPE[e.type]} ל${esc(name(e.other_id) || e.other_who)}.</p>
+    <p class="hint">סוגרים כשהחוב הוחזר בפועל, או כשהרס"פ החליט לבטל אותו. הציונים עצמם מתעדכנים בסגירת הלוח, או ידנית.</p>
+    <label>הערה (לא חובה)<input id="cN" placeholder="למשל: הוחזר בדצמבר / בוטל בהחלטת רס&quot;פ"></label>
+    <div class="row"><button id="cYes">סגור את החוב</button><button class="ghost" id="cNo">ביטול</button></div>`);
+  $("cNo").onclick = () => $("host").innerHTML = "";
+  $("cYes").onclick = async () => {
+    const note = $("cN").value.trim() || null;
+    const { data, error } = await sb.from("fairness_events").update({ closed_at: new Date().toISOString(), closed_note: note }).eq("id", id).select("*").single();
+    if (error) { status("bad", "לא נסגר: " + error.message); return; }
+    Object.assign(e, data);
+    const ev = await sb.from("fairness_events").insert({ kind: "debt_closed", soldier_id: e.soldier_id, other_id: e.other_id, who: e.who, other_who: e.other_who, type: e.type, amount: e.amount,
+      closed_note: `${e.who} ← ${e.other_who}, ${e.amount} ${TYPE[e.type]}`, note }).select("*").single();
+    if (!ev.error) EV.unshift(ev.data);
+    $("host").innerHTML = ""; status("ok", "נסגר ✓"); draw();
+  };
+}
+
+await load();
+$("boot").hidden = true; $("app").hidden = false;
+status("ok", "מחובר: " + me.email);
+draw();
+</script>
+</body>
+</html>

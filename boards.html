@@ -339,7 +339,9 @@ function showRun(r) {
   const c = R.checks;
   let h = `<div class="card"><h2>תוצאת השיבוץ · ${hm(r.finished_at)}</h2>
     <div class="totals">${c.hard ? `🚨 ${c.hard} בעיות קשיחות` : "✓ אין בעיות קשיחות"} · ⚠ ${c.rank2} "רק אם אין ברירה" · ${c.overlaps.length} חפיפות במחלקה · ${c.sameDay} פעמים שני חיילים ממחלקה באותו יום · ${c.nocall} חלונות בלי כונן במחלקה</div>
-    <p class="hint">זו טיוטה לבדיקה בלבד. היא לא מתפרסמת לחיילים. עריכה, אישור ופרסום ייתווספו בשלבים הבאים.</p></div>`;
+    <p class="hint">זו טיוטה לבדיקה בלבד. היא לא מתפרסמת לחיילים. עריכה, אישור ופרסום ייתווספו בשלבים הבאים.</p>
+    <div class="row"><button class="ghost" id="closeBtn">סגירת לוח: עדכון טבלת הצדק לפי השיבוץ הזה</button></div>
+    <div id="closeBox"></div></div>`;
   h += `<div class="tw"><table aria-label="שיבוץ שמירות"><colgroup><col class="d"><col class="w"><col class="p"><col><col><col><col><col><col></colgroup>
     <thead><tr><th>תאריך</th><th>יום</th><th>עמדה</th>${["08–12","12–16","16–20","20–24","00–04","04–08"].map(x => `<th><bdi dir="ltr">${x}</bdi></th>`).join("")}</tr></thead><tbody>` +
     ds.map(d => POS.map((p, j) => `<tr class="${j ? "mh" : "sg"}">${j ? "" : `<td class="dt" rowspan="2">${dm(d)}</td><td class="dw${[4,5,6].includes(dow(d)) ? " we" : ""}" rowspan="2">${DOW[dow(d)]}</td>`}<td class="pos">${p}</td>` +
@@ -351,6 +353,52 @@ function showRun(r) {
     R.counts.map(x => { const t = x.target || {}; const offG = t.g != null && x.g !== t.g, offK = t.k && (x.k < t.k[0] || x.k > t.k[1]);
       return `<tr><td style="font-weight:700">${esc(x.n)}</td><td style="${offG ? "color:var(--bad);font-weight:700" : ""}">${x.g}</td><td>${t.g ?? "—"}</td><td style="${offK ? "color:var(--bad);font-weight:700" : ""}">${x.k}</td><td>${t.k ? (t.k[0] === t.k[1] ? t.k[0] : `${t.k[0]}–${t.k[1]}`) : "פטור"}</td></tr>`; }).join("") + "</tbody></table></div>";
   $("runView").innerHTML = h;
+  $("closeBtn").onclick = () => closeBoard(r);
+}
+
+// "סגירת לוח" (5.4, step 8): the new fairness balance of each soldier, from what this run assigned.
+// The table is based on what was actually done (2.1) — so the editor checks and fixes each row before applying.
+async function closeBoard(r) {
+  const R = r.result, box = $("closeBox");
+  const [f, prev] = await Promise.all([sb.from("fairness").select("*"), sb.from("fairness_events").select("at").eq("kind", "close").eq("board_id", cur.id)]);
+  if (f.error) { box.innerHTML = `<div class="msg bad">${esc(f.error.message)}</div>`; return; }
+  const F = Object.fromEntries(f.data.map(x => [x.soldier_id, x]));
+  const rows = R.counts.filter(c => c.id && c.base).map(c => {
+    const o = F[c.id] || { bal_g: 0, bal_k: 0 };
+    // guards: new = old + done − base; a shortfall below target means not enough slots → 0 with "חסר" (2.5)
+    let g = (o.bal_g || 0) + c.g - c.base.g, ug = false;
+    if (g < 0 && c.g < c.target.g) { ug = true; g = 0; }
+    let k = o.bal_k || 0, uk = false, xk = false;
+    if (c.base.k) { const x = c.k + (o.bal_k || 0), [lo, hi] = c.base.k; k = x < lo ? x - lo : x > hi ? x - hi : 0; if (k < 0 && c.k < c.target.k[0]) { uk = true; k = 0; } xk = x > lo && x <= hi; }
+    return { id: c.id, n: c.n, o, done: c, g, k, ug, uk, xk, ex: !c.base.k };
+  });
+  box.innerHTML = `<div class="card" style="margin-top:8px"><h2>סגירת לוח: הציונים החדשים</h2>
+    ${prev.data && prev.data.length ? `<div class="msg bad">הלוח הזה כבר נסגר ב-${hm(prev.data[0].at)}. סגירה נוספת תוסיף שוב את אותן תורנויות. סגור שוב רק אם תיקנת את הציונים ידנית בינתיים.</div>` : ""}
+    <p class="hint">המערכת מניחה שהשיבוץ בוצע כמו שהוא. אם היו שינויים בפועל (גימלים, החלפות), תקן כאן לפני האישור. מי שעשה פחות מהיעד בגלל מחסור במשבצות נשאר ב-0 עם "חסר" (2.5).</p>
+    <div class="tw"><table><thead><tr><th>חייל</th><th>שמירות: היה</th><th>שובץ / יעד</th><th>חדש</th><th>מטבחים: היה</th><th>שובץ / יעד</th><th>חדש</th><th>חסר</th></tr></thead><tbody>
+    ${rows.map((x, i) => `<tr><td style="font-weight:700">${esc(x.n)}</td><td>${x.o.bal_g || 0}</td><td>${x.done.g} / ${x.done.target.g}</td>
+      <td><input type="number" step="1" data-i="${i}" data-f="g" value="${x.g}" style="width:4.5em;min-height:32px"></td>
+      <td>${x.ex ? "פטור" : x.o.bal_k || 0}</td><td>${x.ex ? "" : `${x.done.k} / ${x.done.target.k[0]}–${x.done.target.k[1]}`}</td>
+      <td>${x.ex ? "" : `<input type="number" step="1" data-i="${i}" data-f="k" value="${x.k}" style="width:4.5em;min-height:32px">`}</td>
+      <td style="font-size:.8rem">${[x.ug ? "שמירות" : "", x.uk ? "מטבחים" : ""].filter(Boolean).join(", ")}${x.xk ? (x.ug || x.uk ? ", " : "") + "מטבח נוסף" : ""}</td></tr>`).join("")}
+    </tbody></table></div>
+    <label>הערה (לא חובה)<input id="closeNote" placeholder="למשל: נובמבר, אחרי עדכון גימלים"></label>
+    <div class="row"><button id="closeYes">אשר ועדכן את טבלת הצדק</button><button class="ghost" id="closeNo">ביטול</button></div><div id="closeMsg"></div></div>`;
+  box.querySelectorAll("input[data-i]").forEach(el => el.oninput = () => { rows[+el.dataset.i][el.dataset.f] = Math.round(+el.value || 0); });
+  $("closeNo").onclick = () => box.innerHTML = "";
+  $("closeYes").onclick = async () => {
+    $("closeYes").disabled = true; $("closeMsg").textContent = "מעדכן…";
+    const changes = {};
+    for (const x of rows) {
+      const nv = { bal_g: x.g, under_g: x.ug, extra_k: x.xk };
+      if (!x.ex) Object.assign(nv, { bal_k: x.k, under_k: x.uk });
+      const { error } = await sb.from("fairness").update(nv).eq("soldier_id", x.id);
+      if (error) { $("closeMsg").innerHTML = `<div class="msg bad">נעצר באמצע (${esc(x.n)}): ${esc(error.message)}. מה שעודכן עד כאן נשמר.</div>`; return; }
+      changes[x.n] = { g: [x.o.bal_g || 0, x.g], k: x.ex ? null : [x.o.bal_k || 0, x.k] };
+    }
+    await sb.from("fairness_events").insert({ kind: "close", board_id: cur.id, note: $("closeNote").value.trim() || null, data: { title: cur.title, run: r.id, changes } });
+    box.innerHTML = '<div class="msg" style="background:#e0f2e3;color:#14532d">טבלת הצדק עודכנה. אפשר לראות ולתקן במסך "טבלת צדק".</div>';
+  };
 }
 
 await load();
