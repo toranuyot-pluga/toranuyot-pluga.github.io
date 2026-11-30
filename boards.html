@@ -197,7 +197,6 @@ $("newBtn").onclick = async () => {
 function openBoard(id, fresh) {
   cur = boards.find(b => b.id === id); if (!cur) return;
   shown = null; $("runView").innerHTML = ""; $("runMsg").textContent = "";
-  shown = null; .innerHTML = ""; .textContent = "";
   const L = cur.layout; L.g ||= {}; L.n ||= {}; L.k ||= {}; L.fs ||= [];
   // A new board: every Friday is joined with Saturday by default; the editor can untick it
   if (fresh) days(cur.start_date, cur.end_date).forEach(d => { if (dow(d) === 5 && d < cur.end_date && !L.fs.includes(d)) L.fs.push(d); });
