@@ -341,8 +341,8 @@ function showRun(r) {
     <div class="totals">${c.hard ? `🚨 ${c.hard} בעיות קשיחות` : "✓ אין בעיות קשיחות"} · ⚠ ${c.rank2} "רק אם אין ברירה" · ${c.overlaps.length} חפיפות במחלקה · ${c.sameDay} פעמים שני חיילים ממחלקה באותו יום · ${c.nocall} חלונות בלי כונן במחלקה</div>
     ${(() => { const big = R.counts.filter(x => x.base && x.target && Math.abs(x.target.g - x.base.g) >= 4 || (x.base && x.base.k && Math.abs(x.target.k[0] - x.base.k[0]) >= 4)); return big.length ? `<div class="msg bad">⚠ יתרה של 4 ומעלה (דורשת אישור רס"פ, 2.4): ${big.map(x => esc(x.n)).join(", ")}. בדוק במסך "טבלת צדק".</div>` : ""; })()}
     <p class="hint">זו טיוטה לבדיקה בלבד. היא לא מתפרסמת לחיילים. עריכה, אישור ופרסום ייתווספו בשלבים הבאים.</p>
-    <div class="row"><button class="ghost" id="closeBtn">סגירת לוח: עדכון טבלת הצדק לפי השיבוץ הזה</button></div>
-    <div id="closeBox"></div></div>`;
+    <div class="row"><button id="pubBtn">פרסם לחיילים</button><button class="ghost" id="closeBtn">סגירת לוח: עדכון טבלת הצדק לפי השיבוץ הזה</button></div>
+    <div id="pubBox"></div><div id="closeBox"></div></div>`;
   h += `<div class="tw"><table aria-label="שיבוץ שמירות"><colgroup><col class="d"><col class="w"><col class="p"><col><col><col><col><col><col></colgroup>
     <thead><tr><th>תאריך</th><th>יום</th><th>עמדה</th>${["08–12","12–16","16–20","20–24","00–04","04–08"].map(x => `<th><bdi dir="ltr">${x}</bdi></th>`).join("")}</tr></thead><tbody>` +
     ds.map(d => POS.map((p, j) => `<tr class="${j ? "mh" : "sg"}">${j ? "" : `<td class="dt" rowspan="2">${dm(d)}</td><td class="dw${[4,5,6].includes(dow(d)) ? " we" : ""}" rowspan="2">${DOW[dow(d)]}</td>`}<td class="pos">${p}</td>` +
@@ -355,6 +355,46 @@ function showRun(r) {
       return `<tr><td style="font-weight:700">${esc(x.n)}</td><td style="${offG ? "color:var(--bad);font-weight:700" : ""}">${x.g}</td><td>${t.g ?? "—"}</td><td style="${offK ? "color:var(--bad);font-weight:700" : ""}">${x.k}</td><td>${t.k ? (t.k[0] === t.k[1] ? t.k[0] : `${t.k[0]}–${t.k[1]}`) : "פטור"}</td></tr>`; }).join("") + "</tbody></table></div>";
   $("runView").innerHTML = h;
   $("closeBtn").onclick = () => closeBoard(r);
+  $("pubBtn").onclick = () => publish(r);
+}
+
+// "פרסם לחיילים": the same link always shows the latest published version (5.1). Only warnings, except a balance of 4+
+// that was not approved, which blocks publishing until approval (2.4, 15.11).
+async function publish(r) {
+  const box = $("pubBox"), R = r.result;
+  const [sol, f, ev] = await Promise.all([sb.from("soldiers").select("id,data"), sb.from("fairness").select("*"),
+    sb.from("fairness_events").select("soldier_id,other_id,who,other_who,type,amount").eq("kind", "debt").is("closed_at", null)]);
+  if (sol.error || f.error || ev.error) { box.innerHTML = `<div class="msg bad">${esc((sol.error || f.error || ev.error).message)}</div>`; return; }
+  const S = Object.fromEntries(sol.data.map(x => [x.id, x.data]));
+  const big = f.data.filter(x => S[x.soldier_id] && !S[x.soldier_id].off && (Math.abs(x.bal_g) >= 4 || Math.abs(x.bal_k) >= 4) && !x.big_ok).map(x => S[x.soldier_id].n);
+  const warn = [];
+  if (R.checks.hard) warn.push(`🚨 ${R.checks.hard} בעיות קשיחות (משבצת שאי אפשר לשבץ בה את החייל)`);
+  if (R.checks.rank2) warn.push(`⚠ ${R.checks.rank2} שיבוצים ב"רק אם אין ברירה"`);
+  const unassigned = R.assign.filter(a => !a.who).length; if (unassigned) warn.push(`🚨 ${unassigned} משבצות בלי שם`);
+  if (big.length) {
+    box.innerHTML = `<div class="msg bad">אי אפשר לפרסם: יתרה של 4 ומעלה שלא אושרה (2.4): ${big.map(esc).join(", ")}. אשר במסך "טבלת צדק" ונסה שוב.</div>`; return;
+  }
+  box.innerHTML = `<div class="card" style="margin-top:8px"><h2>פרסום לחיילים</h2>
+    <p>החיילים יראו את הטבלה הזו בקישור הקבוע: <bdi dir="ltr"><b>toranuyot-pluga.github.io/view.html</b></bdi>. מי שהדף פתוח אצלו יקבל את העדכון לבד.</p>
+    ${warn.length ? `<div class="msg bad">${warn.join("<br>")}<br>אפשר לפרסם גם עם אזהרות (22.11).</div>` : '<div class="msg" style="background:#e0f2e3;color:#14532d">✓ אין אזהרות.</div>'}
+    <p class="hint">גם טבלת הצדק תתפרסם, כמו שהיא עכשיו: ציונים וחובות, בלי ההערות החופשיות.</p>
+    <div class="row"><button id="pubYes">כן, פרסם</button><button class="ghost" id="pubNo">ביטול</button></div><div id="pubMsg"></div></div>`;
+  $("pubNo").onclick = () => box.innerHTML = "";
+  $("pubYes").onclick = async () => {
+    $("pubYes").disabled = true;
+    const fairness = { rows: f.data.filter(x => S[x.soldier_id] && !S[x.soldier_id].off).map(x => ({ n: S[x.soldier_id].n, d: S[x.soldier_id].d, ex: !!S[x.soldier_id].exK,
+        g: x.bal_g, k: x.bal_k, under_g: x.under_g, under_k: x.under_k, cancelled_mh: x.cancelled_mh, extra_k: x.extra_k })),
+      debts: ev.data.map(e => ({ from: (S[e.soldier_id] || {}).n || e.who, to: (S[e.other_id] || {}).n || e.other_who, type: e.type, amount: e.amount })) };
+    const { error } = await sb.from("publications").insert({ board_id: cur.id, title: cur.title, start_date: cur.start_date, end_date: cur.end_date,
+      assign: R.assign, nogad: cur.layout.n || {}, fairness, run_id: r.id });
+    if (error) { $("pubMsg").innerHTML = `<div class="msg bad">לא פורסם: ${esc(error.message)}</div>`; $("pubYes").disabled = false; return; }
+    const link = location.origin + location.pathname.replace(/[^/]*$/, "") + "view.html";
+    const msg = `טבלת התורנויות ${cur.title} פורסמה 👇\n${link}`;
+    box.innerHTML = `<div class="card" style="margin-top:8px"><div class="msg" style="background:#e0f2e3;color:#14532d">פורסם ✓</div>
+      <p>הודעה לוואטסאפ (לא חובה):</p><textarea id="waMsg" rows="3" style="width:100%">${esc(msg)}</textarea>
+      <div class="row"><button id="waCopy">העתק הודעה לוואטסאפ</button><a href="view.html" target="_blank" style="font-weight:700">פתח את מה שהחיילים רואים ←</a></div></div>`;
+    $("waCopy").onclick = async () => { try { await navigator.clipboard.writeText($("waMsg").value); $("waCopy").textContent = "הועתק ✓"; } catch { $("waMsg").select(); } };
+  };
 }
 
 // "סגירת לוח" (5.4, step 8): the new fairness balance of each soldier, from what this run assigned.
