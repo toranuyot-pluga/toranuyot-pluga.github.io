@@ -90,6 +90,7 @@ const status = (cls, t) => { $("sync").className = "sync " + cls; $("sync").text
 const DEPTS = [['הפת"ק', "--d-pt"], ["מחשוב", "--d-cs"], ['כ"ס', "--d-ks"], ['קצ"ק', "--d-kk"], ["טכני", "--d-tc"]];
 const col = d => (DEPTS.find(x => x[0] === d) || [0, "--d-none"])[1];
 const TYPE = { g: "שמירות", k: "מטבחים" };
+const fem = id => (SOL.find(x => x.id === id) || {}).g === "f", ow = id => fem(id) ? "חייבת" : "חייב";   // gender-aware wording (19.11)
 const num = v => v < 0 ? `<bdi dir="ltr">−${-v}</bdi>` : v > 0 ? `+${v}` : "0";
 const sc = v => `<span class="sc ${v < 0 ? "neg" : v > 0 ? "pos" : "zero"}">${num(v)}</span>`;
 const when = s => new Date(s).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -122,7 +123,7 @@ function draw() {
     list.forEach(x => {
       const f = F[x.id] || {}; sg += f.bal_g || 0; sk += f.bal_k || 0;
       const owes = open.filter(e => e.soldier_id === x.id), owed = open.filter(e => e.other_id === x.id);
-      const dl = owes.map(e => `חייב ${e.amount} ${TYPE[e.type]} ל${esc(name(e.other_id) || e.other_who)}`).concat(owed.map(e => `מגיע לו ${e.amount} ${TYPE[e.type]} מ${esc(name(e.soldier_id) || e.who)}`));
+      const dl = owes.map(e => `${ow(x.id)} ${e.amount} ${TYPE[e.type]} ל${esc(name(e.other_id) || e.other_who)}`).concat(owed.map(e => `מגיע ${fem(x.id) ? "לה" : "לו"} ${e.amount} ${TYPE[e.type]} מ${esc(name(e.soldier_id) || e.who)}`));
       const big = Math.abs(f.bal_g || 0) >= 4 || Math.abs(f.bal_k || 0) >= 4;
       if (big && !f.big_ok) bigs.push(x.n);
       h += `<tr class="srow" tabindex="0" data-id="${x.id}"><td class="name" style="background:var(${col(x.d)})">${esc(x.n)}${f.note ? " 📝" : ""}${big ? (f.big_ok ? ' <span class="tag" style="background:#e0f2e3;color:#14532d">4+ אושר</span>' : ' <span class="tag" style="background:#fde3e3;color:#9c1c1c">⚠ 4+ לאישור</span>') : ""}</td>
@@ -141,7 +142,7 @@ function draw() {
   $("bigBox").innerHTML = bigs.length ? `<div class="msg bad">⚠ יתרה של 4 ומעלה דורשת אישור רס"פ (2.4): ${bigs.map(esc).join(", ")}. לאישור: לוחצים על החייל ומסמנים "הרס"פ אישר".</div>` : "";
   $("tb").querySelectorAll("tr.srow").forEach(r => { const o = () => edit(r.dataset.id); r.onclick = o; r.onkeydown = e => { if (e.key === "Enter") o(); }; });
   $("debts").innerHTML = open.length ? open.map(e => `<div class="row" style="justify-content:space-between;border-top:1px solid var(--soft);padding-top:6px">
-      <span><b>${esc(name(e.soldier_id) || e.who)}</b> חייב ${e.amount} ${TYPE[e.type]} ל<b>${esc(name(e.other_id) || e.other_who)}</b> · ${when(e.at)}${e.note ? ` · ${esc(e.note)}` : ""}</span>
+      <span><b>${esc(name(e.soldier_id) || e.who)}</b> ${ow(e.soldier_id)} ${e.amount} ${TYPE[e.type]} ל<b>${esc(name(e.other_id) || e.other_who)}</b> · ${when(e.at)}${e.note ? ` · ${esc(e.note)}` : ""}</span>
       <button class="ghost" data-close="${e.id}">החוב הוחזר / סגור</button></div>`).join("") : '<p class="hint">אין חובות פתוחים.</p>';
   $("debts").querySelectorAll("[data-close]").forEach(b => b.onclick = () => closeDebt(b.dataset.close));
   const KIND = { debt: "החלפה / חוב", manual: "תיקון ידני", close: "סגירת לוח", debt_closed: "חוב נסגר", convert: "המרה 3:1", left_debt: "חייל עזב עם חוב" };
@@ -233,7 +234,7 @@ $("swapBtn").onclick = () => {
 async function closeDebt(id) {
   const e = EV.find(v => v.id === id), d = name(e.soldier_id) || e.who, c = name(e.other_id) || e.other_who, k = e.type === "k";
   const gone = !SOL.some(x => x.id === e.soldier_id) || !SOL.some(x => x.id === e.other_id);
-  sheet(`<h2>סגירת חוב</h2><p><b>${esc(d)}</b> חייב ${e.amount} ${TYPE[e.type]} ל<b>${esc(c)}</b>.</p>
+  sheet(`<h2>סגירת חוב</h2><p><b>${esc(d)}</b> ${ow(e.soldier_id)} ${e.amount} ${TYPE[e.type]} ל<b>${esc(c)}</b>.</p>
     <label class="chk"><input type="radio" name="how" value="back" checked>הוחזר בפועל (הציונים מתעדכנים בסגירת הלוח)</label>
     <label class="chk"><input type="radio" name="how" value="cancel">בוטל בהחלטת הרס"פ (הציונים נשארים כמו שהם)</label>
     ${k && !gone ? `<label class="chk"><input type="radio" name="how" value="conv">הומר: ${3 * e.amount} שמירות במקום ${e.amount === 1 ? "מטבח" : e.amount + " מטבחים"} (3:1)</label>
@@ -283,14 +284,14 @@ function drawAlerts(open) {
   const leaving = x => !x ? "עזב" : x.leave && x.leave <= soon ? (x.leave <= t ? "עזב" : `עוזב ב-${dmy(x.leave)}`) : null;
   for (const e of open) {
     const dx = SOL.find(x => x.id === e.soldier_id), cx = SOL.find(x => x.id === e.other_id);
-    const d = dx ? dx.n : e.who, c = cx ? cx.n : e.other_who, what = `${esc(d)} חייב ${e.amount} ${TYPE[e.type]} ל${esc(c)}`;
+    const d = dx ? dx.n : e.who, c = cx ? cx.n : e.other_who, what = `${esc(d)} ${ow(e.soldier_id)} ${e.amount} ${TYPE[e.type]} ל${esc(c)}`;
     const lD = leaving(dx), lC = leaving(cx);
     if (lD || lC) {
       const who = lD ? d : c, st = lD || lC;
       items.push(`<li><b>${esc(who)} ${st}</b> ויש חוב פתוח: ${what}.${st === "עזב" ? "" : ' <span class="hint">אפשר עוד להחזיר לפני העזיבה.</span>'}
         <div class="row" style="margin-top:4px"><button class="ghost" data-left="${e.id}" data-side="${lD ? "d" : "c"}">סגור לפי כלל העזיבה</button><button class="link" data-close="${e.id}">אפשרויות אחרות</button></div></li>`);
     } else if (e.type === "k" && exKNow(dx)) {
-      items.push(`<li><b>${esc(d)} פטור ממטבח</b> ויש לו חוב מטבח ל${esc(c)}. הרס"פ מחליט: להמתין עד סוף הפטור, להמיר ל-3 שמירות, או לבטל.
+      items.push(`<li><b>${esc(d)} ${fem(e.soldier_id) ? "פטורה" : "פטור"} ממטבח</b> ויש ${fem(e.soldier_id) ? "לה" : "לו"} חוב מטבח ל${esc(c)}. הרס"פ מחליט: להמתין עד סוף הפטור, להמיר ל-3 שמירות, או לבטל.
         <div class="row" style="margin-top:4px"><button class="ghost" data-close="${e.id}">החלט</button></div></li>`);
     }
   }
@@ -300,14 +301,13 @@ function drawAlerts(open) {
 }
 // a soldier leaves with an open debt (2.5, Doron 23.11): the personal debt closes. Whoever covered keeps the surplus
 // with a note, and it is taken into account later. Nothing is spread over the others automatically.
-const fem = id => (SOL.find(x => x.id === id) || {}).g === "f";
 function leftDebt(id, side) {
   const e = EV.find(v => v.id === id), d = name(e.soldier_id) || e.who, c = name(e.other_id) || e.other_who;
   const leftWho = side === "d" ? d : c, keepId = side === "d" ? e.other_id : e.soldier_id, keepWho = side === "d" ? c : d, keep = side === "d" ? e.amount : 0;
   // when the one who is owed leaves (Doron, 1.12): the debtor goes back to 0, and a note remembers he did less, in case it matters next month
   const lfem = fem(side === "d" ? e.soldier_id : e.other_id), kf = fem(keepId);
   const keeper = SOL.find(x => x.id === keepId), f = F[keepId] || {}, bk = e.type === "g" ? "bal_g" : "bal_k";
-  sheet(`<h2>${esc(leftWho)} ${fem(side === "d" ? e.soldier_id : e.other_id) ? "עוזבת" : "עוזב"} עם חוב</h2><p>${esc(d)} חייב ${e.amount} ${TYPE[e.type]} ל${esc(c)}.</p>
+  sheet(`<h2>${esc(leftWho)} ${fem(side === "d" ? e.soldier_id : e.other_id) ? "עוזבת" : "עוזב"} עם חוב</h2><p>${esc(d)} ${ow(e.soldier_id)} ${e.amount} ${TYPE[e.type]} ל${esc(c)}.</p>
     <p style="margin-bottom:0">מה יקרה:</p><ul style="margin:0;padding-inline-start:18px">
       <li>החוב האישי נסגר.</li>
       ${side === "d" ? `<li>${esc(c)} <b>${fem(keepId) ? "נשארת" : "נשאר"} עם ${num(f[bk] || 0)}</b> ב${TYPE[e.type]}, כי ${fem(keepId) ? "עשתה" : "עשה"} במקום ${esc(d)}. העודף לא מחולק בין האחרים, והמנוע יתחשב בו בטבלה הבאה.</li>
