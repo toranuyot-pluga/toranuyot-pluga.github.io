@@ -214,14 +214,14 @@ function away(x, s, e, strict) {
   return "";
 }
 // is soldier x free for duty a, given the assignment — the engine's rules (1.4, 1.6, 3)
-function why(x, a, assign) {
+function why(x, a, assign, self) {      // self = the entry of duty a itself in `assign`, when x already holds it
   if (!x || x.off) return "לא עולה לתורנויות";
   if (a.k === "k" && x.exK) return "פטור מטבח";
   if (a.k === "g" && x.exG) return "פטור משמירות";
   for (const t of x.tmp || []) if ((t.k === "exK" && a.k === "k") || (t.k === "exG" && a.k === "g")) if (t.from && days(a).some(d => d >= t.from && (!t.to || d <= t.to))) return "פטור זמני";
   if (x.leave) { const h = new Date(x.leave + "T00:00:00Z"); h.setUTCMonth(h.getUTCMonth() - 2); if (days(a).some(d => d >= iso(h))) return "בחודשיים לפני שחרור"; }
   const [s, e] = span(a); const w = away(x, s, e, true); if (w) return w;
-  for (const b of assign.filter(b => b.who === x.n && !sameSlot(a, b))) {
+  for (const b of assign.filter(b => b.who === x.n && b !== self)) {
     const [bs, be] = span(b);
     if (a.k === "g" && b.k === "g") { if (s < be && bs < e) return `באותו זמן: ${plain(b)}`; if (s < be + 7 * HR && bs < e + 7 * HR) return `פחות מ-7 שעות מ${plain(b)}`; }
     else if (days(a).some(d => days(b).includes(d))) return `כבר יש ${lo(x)} ${ONE[b.k]} באותו יום`;
@@ -275,7 +275,7 @@ function oneMove(a, assign, absent) {
     const w = why(y, a, assign); if (!/^פחות מ-7|^באותו זמן|^כבר יש/.test(w)) continue;
     for (const b of assign.filter(b => b.who === y.n && b.k === a.k)) {
       const sim = assign.map(q => sameSlot(q, b) && q.who === y.n ? { ...q, who: null } : sameSlot(q, a) && q.who === absent ? { ...q, who: y.n } : q);
-      if (why(y, a, sim)) continue;
+      if (why(y, a, sim, sim.find(q => sameSlot(q, a) && q.who === y.n))) continue;
       const z = candidates(b, sim, y.n).filter(r => !r.w && r.x.n !== absent).sort(fairCmp)[0]; if (!z) continue;
       const score = z.bal * 10 + z.near; if (!best || score < best.score) best = { y: y.n, b, z: z.x.n, score, zr: z };
     }
@@ -412,7 +412,7 @@ function applyTo(assign, ed) {
 function preview(ed) {
   const fx = effects(ed), after = applyTo(pub.assign, ed), warns = [], blocks = [];
   // physically impossible blocks (24.11): two duties at the same time, or inside an approved vacation
-  for (const c of ed.changes.filter(c => c.to)) { const w = why(byName(c.to), c.slot, after); if (w) (/בחופשה|^באותו זמן/.test(w) ? blocks : warns).push(`${esc(c.to)} ב${slotTxt(c.slot)}: ${esc(w)}`); }
+  for (const c of ed.changes.filter(c => c.to)) { const self = c.add ? after.filter(b => sameSlot(b, c.slot) && b.who === c.to && b.extra).pop() : after.find(b => sameSlot(b, c.slot) && b.who === c.to); const w = why(byName(c.to), c.slot, after, self); if (w) (/בחופשה|^באותו זמן/.test(w) ? blocks : warns).push(`${esc(c.to)} ב${slotTxt(c.slot)}: ${esc(w)}`); }
   for (const c of ed.changes.filter(c => !c.to && c.fair !== "cancel_mh")) warns.push(`${slotTxt(c.slot)} תישאר בלי שיבוץ`);
   $("preview").innerHTML = `<div class="card"><h2>לפני ← אחרי</h2>
     <table><thead><tr><th>תורנות</th><th>שינוי</th></tr></thead><tbody>${ed.changes.map(c => `<tr><td>${slotTxt(c.slot)}${c.add ? " <b>(נוספה)</b>" : ""}</td><td>${c.add ? "" : `<s>${esc(c.from || "ריק")}</s> ← `}${c.fair === "cancel_mh" ? "<b>בוטל</b>" : `<span class="new">${esc(c.to || "ריק")}</span>`}</td></tr>`).join("")}</tbody></table>
