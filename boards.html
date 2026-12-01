@@ -453,8 +453,8 @@ async function drawMonth() {
     rows.push({ d: c.d1, n, t: c.kind, txt: rng(c.d1, c.d2) + hrs, id: c.id, note: c.note }); }
   for (const [id, x] of Object.entries(S)) {
     for (const t of x.tmp || []) {
-      if (t.k === "rot") { if (t.from && inR(t.from, t.to)) rows.push({ d: t.from, n: x.n, t: "tmp", lab: "לא סוגר", txt: rng(t.from, t.to), note: t.t });
-        if (t.instF && inR(t.instF, t.instT)) rows.push({ d: t.instF, n: x.n, t: "tmp", lab: "סוגר במקום", txt: rng(t.instF, t.instT), note: t.t }); continue; }
+      if (t.k === "rot") { if (t.from && inR(t.from, t.to)) rows.push({ d: t.from, n: x.n, t: "tmp", lab: x.g === "f" ? "לא סוגרת" : "לא סוגר", txt: rng(t.from, t.to), note: t.t });
+        if (t.instF && inR(t.instF, t.instT)) rows.push({ d: t.instF, n: x.n, t: "tmp", lab: x.g === "f" ? "סוגרת במקום" : "סוגר במקום", txt: rng(t.instF, t.instT), note: t.t }); continue; }
       if (t.from && inR(t.from, t.to || e)) rows.push({ d: t.from, n: x.n, t: "tmp", lab: TMP[t.k] || t.k, txt: t.to ? rng(t.from, t.to) : `מ-${dm(t.from)}`, note: t.t });
     }
     if (x.leave && !x.off) { const h = new Date(x.leave + "T00:00:00Z"); h.setUTCMonth(h.getUTCMonth() - set.honorMonths); const hd = h.toISOString().slice(0, 10);
