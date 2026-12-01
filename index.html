@@ -19,7 +19,7 @@ p{margin:0}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600;color:var(--muted);font-size:.9rem}
 input{font:inherit;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-height:44px;direction:ltr;text-align:left}
 button,a.btn{font:inherit;font-weight:700;border-radius:8px;padding:10px 16px;min-height:44px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff;text-decoration:none;text-align:center;display:block}
-button.ghost{background:transparent;color:var(--accent)}
+button.ghost,a.btn.ghost{background:transparent;color:var(--accent)}
 button:disabled{opacity:.6;cursor:default}
 .msg{border-radius:8px;padding:8px 12px;font-weight:600}
 .msg.ok{background:var(--ok-bg);color:var(--ok)}
@@ -46,7 +46,7 @@ bdi{unicode-bidi:isolate}
   <!-- מחובר -->
   <section class="card" id="home" hidden>
     <div class="who">מחובר/ת בתור <bdi dir="ltr" id="me"></bdi></div>
-    <div id="notEditor" class="msg bad" hidden>המייל הזה לא ברשימת העורכים, ולכן אין גישה לעריכה. עורך קיים יכול להוסיף אותו במסך "הגדרות" → "עורכים".</div>
+    <div id="notEditor" class="msg bad" hidden>המייל הזה לא ברשימת העורכים, ולכן אין גישה לעריכה. צריך להיכנס עם חשבון התורנויות.</div>
     <nav id="menu" hidden style="display:flex;flex-direction:column;gap:10px">
       <a class="btn" href="soldiers.html">נתוני חיילים</a>
       <a class="btn" href="constraints.html">אילוצי חיילים</a>
@@ -54,7 +54,7 @@ bdi{unicode-bidi:isolate}
       <a class="btn" href="fairness.html">טבלת צדק</a>
       <a class="btn" href="edits.html">עריכות חריגות (אחרי פרסום)</a>
       <a class="btn" href="settings.html">הגדרות</a>
-      <p class="hint">שאר המסכים (שמות לנגד קשר, תורנות נוספת) ייתווספו בהמשך הבנייה.</p>
+      <a class="btn ghost" href="guide.html">מדריך לעורך</a>
     </nav>
     <button class="ghost" id="out">התנתק</button>
   </section>
