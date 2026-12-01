@@ -112,6 +112,7 @@ bdi{unicode-bidi:isolate}
           <label style="flex-direction:row;align-items:center;gap:6px;color:var(--fg)"><input type="radio" name="depth" value="full" checked style="min-height:0">מלא (כ-5 דקות, התוצאה הטובה ביותר)</label>
           <label style="flex-direction:row;align-items:center;gap:6px;color:var(--fg)"><input type="radio" name="depth" value="quick" style="min-height:0">מהיר (כחצי דקה, לבדיקה)</label>
         </div>
+        <div class="card" id="potBox" style="background:#f8fafc"></div>
         <div class="row"><button id="runBtn">הפעל שיבוץ</button><span id="runMsg"></span></div>
       </div>
       <div id="runsList" class="card"></div>
@@ -302,13 +303,37 @@ window.addEventListener("beforeunload", e => { if (timer) { flush(); } });
 const ST = { queued: "ממתין לשרת", running: "המנוע עובד…", done: "הסתיים", failed: "נכשל" };
 const hm = s => s ? new Date(s).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 let runs = [], shown = null, poll = null;
+// ---- potential (1.1, Doron 1.12): duties of each kind ÷ soldiers who do that kind, rounded down. The editor approves or fixes it,
+// and without approval the engine does not run (24.11). ----
+let SOLS = null;
+async function drawPot() {
+  if (!SOLS) { const { data } = await sb.from("soldiers").select("data"); SOLS = (data || []).map(r => r.data); }
+  const L = cur.layout, start = cur.start_date;
+  const gone = s => { if (!s.leave) return false; const d = new Date(s.leave + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 2); return d.toISOString().slice(0, 10) <= start; };
+  const on = SOLS.filter(s => !s.off && !gone(s)), gs = on.filter(s => !s.exG).length || 1, ks = on.filter(s => !s.exK).length || 1;
+  const c = counts(L), comp = { g: Math.floor(c.g / gs), k: [Math.floor(c.k / ks), Math.ceil(c.k / ks)] };
+  const p = L.pot || null, ok = !!(p && p.ok);
+  const show = p || comp;
+  $("potBox").innerHTML = `<h2>פוטנציאל לטבלה הזו</h2>
+    <p class="hint">החישוב: מספר התורנויות מכל סוג, חלקי מספר החיילים שעולים לסוג הזה, ומעגלים למטה (1.1). את השארית מקבלים פטורי המטבח (בשמירות), ו"המטבח הנוסף" (במטבחים).</p>
+    <p>שמירות: <b>${c.g}</b> ÷ <b>${gs}</b> חיילים = ${(c.g / gs).toFixed(1)} ← <b>${comp.g}</b> · מטבחים: <b>${c.k}</b> ÷ <b>${ks}</b> חיילים (בלי פטורי מטבח) = ${(c.k / ks).toFixed(1)} ← <b>${comp.k[0]}</b>${comp.k[1] > comp.k[0] ? `, עד ${comp.k[1]}` : ""}</p>
+    <div class="grid"><label>פוטנציאל שמירות<input id="potG" type="number" min="0" value="${show.g}"></label><label>פוטנציאל מטבחים<input id="potK" type="number" min="0" value="${show.k[0]}"></label>
+      <label>עד (המטבח הנוסף)<input id="potK2" type="number" min="0" value="${show.k[1]}"></label></div>
+    ${p && (p.g !== comp.g || p.k[0] !== comp.k[0] || p.k[1] !== comp.k[1]) ? `<p class="hint">⚠ שונה מהחישוב (${comp.g}, ${comp.k[0]}–${comp.k[1]}). ${p.ok ? "אושר ידנית." : ""}</p>` : ""}
+    <div class="row"><button class="${ok ? "ghost" : ""}" id="potOk">${ok ? "✓ הפוטנציאל אושר" : "אשר את הפוטנציאל"}</button>${ok ? '<span class="hint">שינוי במספרים מבטל את האישור.</span>' : '<span class="hint">בלי אישור אי אפשר להפעיל שיבוץ (24.11).</span>'}</div>`;
+  const read = () => ({ g: Math.max(0, +$("potG").value || 0), k: [Math.max(0, +$("potK").value || 0), Math.max(+$("potK").value || 0, +$("potK2").value || 0)] });
+  ["potG", "potK", "potK2"].forEach(id => $(id).oninput = () => { if (L.pot && L.pot.ok) { L.pot = { ...read(), ok: false }; save(); $("potOk").textContent = "אשר את הפוטנציאל"; $("potOk").className = ""; $("runBtn").disabled = true; } });
+  $("potOk").onclick = () => { L.pot = { ...read(), ok: true }; save(); drawPot(); drawRuns(); };
+  return ok;
+}
 async function drawRuns() {
   if (!cur) return;
+  const potOk = await drawPot();
   const { data, error } = await sb.from("runs").select("id,status,params,requested_by,created_at,started_at,finished_at,error,result").eq("board_id", cur.id).order("created_at", { ascending: false }).limit(10);
   if (error) { $("runsList").innerHTML = `<div class="msg bad">שגיאה בטעינת הריצות: ${esc(error.message)}</div>`; return; }
   runs = data;
   const busy = runs.some(r => r.status === "queued" || r.status === "running");
-  $("runBtn").disabled = busy;
+  $("runBtn").disabled = busy || !potOk;
   $("runsList").innerHTML = "<h2>ריצות של הלוח הזה</h2>" + (runs.length ? runs.map(r => {
     const secs = r.result && r.result.seconds, c = r.result && r.result.checks;
     const late = r.status === "queued" && Date.now() - Date.parse(r.created_at) > 180e3;
@@ -325,10 +350,10 @@ async function drawRuns() {
   if (busy && tab === "s") { const id = cur.id; poll = setTimeout(() => { if (cur && cur.id === id && tab === "s") drawRuns(); }, 5000); }
 }
 $("runBtn").onclick = async () => {
-  await flush();
+  await flush(); if (!cur.layout.pot || !cur.layout.pot.ok) { $("runMsg").innerHTML = '<span class="msg bad">צריך לאשר את הפוטנציאל.</span>'; return; }
   const quick = document.querySelector('input[name="depth"]:checked').value === "quick";
   $("runBtn").disabled = true; $("runMsg").textContent = "שולח…";
-  const { error } = await sb.from("runs").insert({ board_id: cur.id, params: quick ? { steps: 2e6, seeds: 1 } : { steps: 9e6, seeds: 5 } });
+  const { error } = await sb.from("runs").insert({ board_id: cur.id, params: Object.assign(quick ? { steps: 2e6, seeds: 1 } : { steps: 9e6, seeds: 5 }, { pot: { g: cur.layout.pot.g, k: cur.layout.pot.k } }) });
   $("runMsg").innerHTML = error ? `<span class="msg bad">לא נשלח: ${esc(error.message)}</span>` : "נשלח. הסטטוס מתעדכן לבד.";
   shown = null; drawRuns();
 };
