@@ -6,14 +6,15 @@
 <title>עריכות חריגות – טבלת תורנויות</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
 <style>
-/* Changes after a table was published (5.3, "עריכות חריגות"): an absence, cancelled מחפה, or a manual change.
-   Approving publishes an updated version at the same link and updates the fairness table at once. */
+/* Changes after a table was published (5.3, "עריכות חריגות"). Approving publishes an updated version at the same link
+   and updates the fairness table at once (21.11). */
 :root{--bg:#fff;--fg:#1d2327;--muted:#5d6970;--line:#9aa3aa;--soft:#eef1f4;--accent:#4a86e8;--bad:#a12b2b;--hit:#ffd966;
+ --sg:#a4c2f4;--mh:#b4a7d6;--date:#4a86e8;--day:#38761d;--weekend:#93c47d;
  --f-display:"Rubik",system-ui,sans-serif;--f-body:"Assistant",system-ui,sans-serif}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.35;padding:12px max(10px,env(safe-area-inset-left,0px)) 40px}
-.wrap{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.wrap{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
 h1,h2{font-family:var(--f-display);margin:0} h1{font-size:1.2rem} h2{font-size:1.05rem}
 .back{font-size:.85rem;color:var(--accent);text-decoration:none;font-weight:700}
 .lock{font-size:.8rem;color:var(--muted);background:var(--soft);border-radius:99px;padding:2px 10px}
@@ -26,12 +27,13 @@ h1,h2{font-family:var(--f-display);margin:0} h1{font-size:1.2rem} h2{font-size:1
 label{font-size:.82rem;color:var(--muted);font-weight:600;display:flex;flex-direction:column;gap:4px}
 label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--fg);font-size:.95rem}
 input,select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-height:40px;width:100%}
-input[type=checkbox]{width:20px;height:20px;min-height:0}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0}
 button{font:inherit;font-weight:700;border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff}
 button.ghost{background:transparent;color:var(--accent)}
+button.link{border:none;background:none;color:var(--accent);padding:2px 6px;min-height:0}
 button:disabled{opacity:.6}
 .tabs{display:flex;gap:6px;flex-wrap:wrap}
-.tab{font:inherit;font-weight:700;border:1px solid var(--line);background:var(--soft);color:var(--fg);border-radius:99px;padding:5px 14px;min-height:36px}
+.tab{font:inherit;font-weight:700;border:1px solid var(--line);background:var(--soft);color:var(--fg);border-radius:99px;padding:5px 12px;min-height:36px}
 .tab[aria-pressed="true"]{background:#1d2327;color:#fff;border-color:#1d2327}
 .msg{border-radius:8px;padding:6px 10px;font-weight:700}
 .msg.bad{background:#fde3e3;color:var(--bad)} .msg.ok{background:#e0f2e3;color:#14532d} .msg.warn{background:#fff1cc;color:#633900}
@@ -39,9 +41,20 @@ table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{border:1px solid var(--line);padding:6px;text-align:right;vertical-align:top}
 thead th{background:#1d2327;color:#fff;font-weight:600;font-size:12px}
 .why{font-size:.8rem;color:var(--muted)}
+.same{display:inline-block;background:#e3ecfd;color:#1d3f7a;border-radius:4px;padding:0 5px;font-size:.75rem;font-weight:700}
 s{color:var(--bad)} .new{background:var(--hit);font-weight:800;padding:0 4px;border-radius:4px}
 ul.log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 ul.log li{border-top:1px solid var(--soft);padding-top:8px}
+ul.log li.rev{opacity:.55}
+/* the table itself, for clicking a duty (24.11) */
+.tw{overflow-x:auto}
+table.grid{font-size:12.5px;table-layout:fixed}
+table.grid th,table.grid td{text-align:center;padding:2px;height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+table.grid td.dt{background:var(--date);color:#fff;font-weight:700} table.grid td.dw{background:var(--day);color:#fff;font-weight:700}
+table.grid tr.sg td.c,table.grid tr.sg td.pos{background:var(--sg)} table.grid tr.mh td.c,table.grid tr.mh td.pos{background:var(--mh)}
+table.grid tr.sg td{border-top:2px solid var(--fg)}
+table.grid td.c{cursor:pointer;font-weight:700} table.grid td.c:hover{outline:2px solid var(--accent);outline-offset:-2px}
+table.grid td.c.no{background:#fff!important;cursor:default}
 bdi{unicode-bidi:isolate}
 #boot{padding:20px;text-align:center;color:var(--muted)}
 </style>
@@ -58,13 +71,16 @@ bdi{unicode-bidi:isolate}
       <button class="tab" data-t="abs" aria-pressed="true">היעדרות חייל</button>
       <button class="tab" data-t="mh" aria-pressed="false">ביטול מחפה</button>
       <button class="tab" data-t="man" aria-pressed="false">שינוי ידני</button>
+      <button class="tab" data-t="swap" aria-pressed="false">החלפה בין שני חיילים</button>
+      <button class="tab" data-t="add" aria-pressed="false">תורנות נוספת</button>
+      <button class="tab" data-t="tbl" aria-pressed="false">עריכה מתוך הטבלה</button>
     </div>
 
-    <!-- absence after the table is ready: gimelim, vacation, illness, operational (2.2, 20.11) -->
-    <div class="card" id="absP">
+    <!-- absence after the table is ready (2.2, 20.11): two alternatives, always (27.11) -->
+    <div class="card" data-p="abs">
       <div class="grid">
         <label>חייל נעדר<input id="aWho" list="names" autocomplete="off" placeholder="הקלד או בחר"></label>
-        <label>סיבה<input id="aWhy" list="whys" autocomplete="off" value="גימלים"><datalist id="whys"><option value="גימלים"><option value="חופשה"><option value="מחלה"><option value="היעדרות מבצעית (הוראת מ&quot;פ)"><option value="אחר"></datalist></label>
+        <label>סיבה<input id="aWhy" list="whys" autocomplete="off" value="גימלים"></label>
       </div>
       <div class="grid">
         <label>מתאריך<input id="aD1" placeholder="למשל 25.11"></label><label>משעה<input id="aH1" value="00:00"></label>
@@ -72,12 +88,12 @@ bdi{unicode-bidi:isolate}
       </div>
       <label class="chk"><input type="checkbox" id="aDebt" checked>נוצר חוב למחליף (ברירת המחדל, 2.2). הורדת הסימון = חוסר כללי לנעדר, בלי חוב לחייל מסוים.</label>
       <label>🔒 הערה לעורכים בלבד (לא חובה)<input id="aNote"></label>
-      <button id="aFind">מצא את התורנויות שלו והצע מחליפים</button>
+      <button id="aFind">מצא את התורנויות והצע חלופות</button>
       <div id="aOut"></div>
     </div>
 
-    <!-- cancelled מחפה by range: the list comes out by itself, all checked (18.11) -->
-    <div class="card" id="mhP" hidden>
+    <!-- cancelled מחפה by range (18.11) -->
+    <div class="card" data-p="mh" hidden>
       <div class="grid">
         <label>מתאריך<input id="mD1" placeholder="למשל 25.11"></label><label>משעה<input id="mH1" value="00:00"></label>
         <label>עד תאריך<input id="mD2" placeholder="ריק = אותו יום"></label><label>עד שעה<input id="mH2" value="23:59"></label>
@@ -87,15 +103,48 @@ bdi{unicode-bidi:isolate}
       <div id="mOut"></div>
     </div>
 
-    <!-- a change that already happened: one duty, a new name, and what it means for the fairness table (21.11) -->
-    <div class="card" id="manP" hidden>
+    <!-- manual change of one duty (21.11) -->
+    <div class="card" data-p="man" hidden>
       <div class="grid">
         <label>תאריך<input id="nD" placeholder="למשל 25.11"></label>
-        <label>עמדה<input id="nPos" list="poss" value="ש.ג" autocomplete="off"><datalist id="poss"><option value="ש.ג"><option value="מחפה"><option value="מטבח"></datalist></label>
-        <label id="nHL">שעת התחלה<input id="nH" list="hours" autocomplete="off" placeholder="8, 12, 16, 20, 0 או 4"><datalist id="hours"><option value="08:00"><option value="12:00"><option value="16:00"><option value="20:00"><option value="00:00"><option value="04:00"></datalist></label>
+        <label>עמדה<input id="nPos" list="poss" value="ש.ג" autocomplete="off"></label>
+        <label class="hl">שעת התחלה<input id="nH" list="hours" autocomplete="off" placeholder="8, 12, 16, 20, 0 או 4"></label>
       </div>
       <button class="ghost" id="nLoad">מי משובץ שם?</button>
       <div id="nOut"></div>
+    </div>
+
+    <!-- swap between two soldiers (24.11): same kind = no change in the fairness table -->
+    <div class="card" data-p="swap" hidden>
+      <p class="hint">בוחרים שתי תורנויות, והשמות מתחלפים ביניהן. ש.ג ומחפה נחשבות שמירה, ולכן שמירה מול שמירה לא משנה את טבלת הצדק. שמירה מול מטבח: בוחרים מה קורה.</p>
+      <div class="grid">
+        <label>תורנות 1 · תאריך<input id="s1D" placeholder="למשל 25.11"></label><label>עמדה<input id="s1P" list="poss" value="ש.ג" autocomplete="off"></label><label class="hl">שעה<input id="s1H" list="hours" autocomplete="off"></label>
+      </div>
+      <div class="grid">
+        <label>תורנות 2 · תאריך<input id="s2D" placeholder="למשל 26.11"></label><label>עמדה<input id="s2P" list="poss" value="ש.ג" autocomplete="off"></label><label class="hl">שעה<input id="s2H" list="hours" autocomplete="off"></label>
+      </div>
+      <label>סיבה (גלויה לכולם)<input id="sWhy" placeholder="למשל: החלפה בהוראת רס&quot;פ"></label><label>🔒 הערה לעורכים בלבד<input id="sNote"></label>
+      <button id="sGo">בדוק ואשר</button><div id="sOut"></div>
+    </div>
+
+    <!-- a duty that was not on the רס"ר board (27.11): the engine suggests, or assign by hand -->
+    <div class="card" data-p="add" hidden>
+      <div class="grid">
+        <label>תאריך<input id="xD" placeholder="למשל 25.12"></label>
+        <label>עמדה<input id="xP" list="poss" value="מטבח" autocomplete="off"></label>
+        <label class="hl" hidden>שעת התחלה<input id="xH" list="hours" autocomplete="off"></label>
+        <label>סיבה<input id="xWhy" list="xwhys" autocomplete="off" value="מטבח אקסטרה"></label>
+      </div>
+      <p class="hint">התורנות נספרת בטבלת הצדק כעודף כללי (+1) למי שעושה אותה. "מטבח אקסטרה" נרשם כך עם הסיבה (26–27.11).</p>
+      <label>🔒 הערה לעורכים בלבד<input id="xNote"></label>
+      <button id="xFind">הצע חלופות</button><div id="xOut"></div>
+    </div>
+
+    <!-- click a duty in the table (24.11): opens a manual change on it -->
+    <div class="card" data-p="tbl" hidden>
+      <p class="hint">לוחצים על תורנות בטבלה, ונפתח עליה "שינוי ידני".</p>
+      <div class="tabs"><button class="tab" data-v="g" aria-pressed="true">שמירות</button><button class="tab" data-v="k" aria-pressed="false">מטבחים</button></div>
+      <div id="tOut" class="tw"></div>
     </div>
 
     <div id="preview"></div>
@@ -103,13 +152,17 @@ bdi{unicode-bidi:isolate}
   </div>
 </div>
 <datalist id="names"></datalist>
+<datalist id="whys"><option value="גימלים"><option value="חופשה"><option value="מחלה"><option value="היעדרות מבצעית (הוראת מ&quot;פ)"><option value="אחר"></datalist>
+<datalist id="xwhys"><option value="מטבח אקסטרה"><option value="חג"><option value="שינוי מבצעי"><option value="אחר"></datalist>
+<datalist id="poss"><option value="ש.ג"><option value="מחפה"><option value="מטבח"></datalist>
+<datalist id="hours"><option value="08:00"><option value="12:00"><option value="16:00"><option value="20:00"><option value="00:00"><option value="04:00"></datalist>
 
 <script type="module">
 import { sb, requireEditor } from "./js/sb.js";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const status = (cls, t) => { $("sync").className = "sync " + cls; $("sync").textContent = t; };
-const DAY = 864e5, HR = 36e5, DAYN = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+const DAY = 864e5, HR = 36e5, DAYN = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"], DOW = ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", "ש'"];
 const dt = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)), iso = t => new Date(t).toISOString().slice(0, 10);
 const addDays = (s, n) => iso(dt(s) + n * DAY), dow = s => new Date(dt(s)).getUTCDay();
 const dm = s => { const [, m, d] = s.split("-"); return `${+d}.${+m}`; };
@@ -121,22 +174,25 @@ function parseDate(v) { v = (v || "").trim(); if (!v) return ""; if (/^\d{4}-\d\
   if (!m[3] && m[2] && mo < t.getMonth() + 1 - 6) y++;
   const s = `${y}-${hh(mo)}-${hh(d)}`; return isNaN(Date.parse(s)) || dm(s) !== `${d}.${mo}` ? null : s; }
 const parseHM = v => { v = (v || "").trim(); if (!v) return null; const m = v.match(/^(\d{1,2})(?::?(\d\d))?$/); if (!m || +m[1] > 23 || (m[2] && +m[2] > 59)) return null; return +m[1] + (m[2] ? +m[2] / 60 : 0); };
-
-// time of a duty in ms (UTC dates as plain calendar days); a guard at 00/04 in a row belongs to the night after (4.3)
 const span = a => a.k === "g" ? (() => { const s = dt(a.date) + (a.h < 8 ? DAY : 0) + a.h * HR; return [s, s + 4 * HR]; })() : [dt(a.d1) + 7 * HR, dt(a.d2 || a.d1) + 23 * HR];
 const days = a => { if (a.k === "g") return [iso(span(a)[0])]; const o = []; for (let d = dt(a.d1); d <= dt(a.d2 || a.d1); d += DAY) o.push(iso(d)); return o; };
 const slotTxt = a => a.k === "g" ? `${a.pos} ${DAYN[dow(a.date)]} ${dm(a.date)} <bdi dir="ltr">${hh(a.h)}:00–${hh((a.h + 4) % 24)}:00</bdi>${a.h < 8 ? " (הלילה שאחרי)" : ""}` : `מטבח ${a.d2 && a.d2 !== a.d1 ? `שישי–שבת ${dm(a.d1)}–${dm(a.d2)}` : `${DAYN[dow(a.d1)]} ${dm(a.d1)}`}`;
+const plain = a => slotTxt(a).replace(/<[^>]+>/g, "");
 const sameSlot = (a, b) => a.k === b.k && (a.k === "g" ? a.date === b.date && a.pos === b.pos && a.h === b.h : a.d1 === b.d1);
+const TYPE = { g: "שמירות", k: "מטבחים" }, ONE = { g: "שמירה", k: "מטבח" };
+const lo = x => x && x.g === "f" ? "לה" : "לו";                         // gender-aware wording (19.11: male/female is in the soldiers screen)
+const newId = () => crypto.randomUUID();
 
-// closing rounds (7.0) — the same table as the engine (engine/fromdb.js); a temporary change of round from the soldiers screen
+// closing rounds (7.0) — same as engine/fromdb.js, with a temporary change of round from the soldiers screen
 const ROUNDS = { "1/3": { period: 21, anchor: { "1": "2026-11-26", "2": "2026-12-03", "3": "2026-12-10" } }, "11/3": { period: 14, anchor: { "א": "2026-12-03", "ב": "2026-11-26" } } };
 function closes(s, thu) {
   for (const t of (s.tmp || []).filter(t => t.k === "rot")) { if (t.instF && thu >= t.instF && thu <= (t.instT || t.instF)) return true; if (t.from && thu >= t.from && thu <= (t.to || t.from)) return false; }
   const r = ROUNDS[s.rt]; if (!r || !r.anchor[s.rr]) return false; const k = Math.round((dt(thu) - dt(r.anchor[s.rr])) / DAY); return ((k % r.period) + r.period) % r.period === 0;
 }
+const thuOf = d => [0, 1, 2, 3, 4, 5, 6].map(i => addDays(d, -i)).find(x => dow(x) === 4);
 
 const me = await requireEditor(); if (!me) throw 0;
-let PUBS = [], pub = null, SOL = [], FAIR = {}, CON = [], EDITS = [], tab = "abs", pending = null;
+let PUBS = [], pub = null, SOL = [], FAIR = {}, CON = [], EDITS = [], tab = "abs", tview = "g";
 async function load() {
   const [p, s, f, c] = await Promise.all([sb.from("published_latest").select("*").order("start_date"), sb.from("soldiers").select("id,data"),
     sb.from("fairness").select("*"), sb.from("constraints").select("*")]);
@@ -144,74 +200,118 @@ async function load() {
   PUBS = p.data; SOL = s.data.map(r => ({ id: r.id, ...r.data })); FAIR = Object.fromEntries(f.data.map(r => [r.soldier_id, r])); CON = c.data;
   $("names").innerHTML = SOL.filter(x => !x.off).map(x => `<option value="${esc(x.n)}">`).join("");
 }
-async function loadEdits() { const { data } = await sb.from("edits").select("*").eq("board_id", pub.board_id).order("created_at", { ascending: false }); EDITS = data || []; drawLog(); }
+async function loadEdits() { const { data } = await sb.from("edits").select("*").eq("board_id", pub.board_id).order("created_at", { ascending: false }); EDITS = data || []; drawLog(); if (tab === "tbl") drawTable(); }
 const byName = n => SOL.find(x => x.n === n);
 
-// is soldier x free for duty a, given the current assignment (rules of the engine: 7 hours between guards, nothing else on a kitchen day,
-// home on a weekend he does not close, a vacation and the hours around it, exemptions, the last two months) — 1.4, 1.6, 3
+// home (a weekend he does not close, or an approved vacation) at time [s,e]?
+function away(x, s, e, strict) {
+  const d0 = iso(s); for (const t of [thuOf(d0), thuOf(addDays(d0, -3))]) { if (!t || closes(x, t)) continue;
+    const out = dt(t) + (strict ? 0 : (x.harig ? 10 : 12) * HR), back = dt(t) + 3 * DAY + (strict ? (x.harig ? 20 : 16) : (x.harig ? 15 : 12)) * HR;
+    if (s < back && e > out) return "בבית בסופ\"ש"; }
+  for (const c of CON.filter(c => c.soldier_id === x.id && c.kind === "vac")) {
+    const out = dt(addDays(c.d1, -1)) + (parseHM(c.leave_hm) ?? 12) * HR, back = dt(addDays(c.d2, 1)) + (parseHM(c.return_hm) ?? (x.harig ? 15 : 12)) * HR;
+    if (strict ? (s < back + (x.harig ? 5 : 4) * HR && e > out - 12 * HR) : (s < back && e > out)) return "בחופשה מאושרת"; }
+  return "";
+}
+// is soldier x free for duty a, given the assignment — the engine's rules (1.4, 1.6, 3)
 function why(x, a, assign) {
   if (!x || x.off) return "לא עולה לתורנויות";
   if (a.k === "k" && x.exK) return "פטור מטבח";
   if (a.k === "g" && x.exG) return "פטור משמירות";
   for (const t of x.tmp || []) if ((t.k === "exK" && a.k === "k") || (t.k === "exG" && a.k === "g")) if (t.from && days(a).some(d => d >= t.from && (!t.to || d <= t.to))) return "פטור זמני";
   if (x.leave) { const h = new Date(x.leave + "T00:00:00Z"); h.setUTCMonth(h.getUTCMonth() - 2); if (days(a).some(d => d >= iso(h))) return "בחודשיים לפני שחרור"; }
-  const [s, e] = span(a);
-  for (const t of [0, 1, 2, 3, 4, 5, 6].map(i => addDays(days(a)[0], -i)).filter(d => dow(d) === 4)) {   // the Thursday of that weekend
-    if (closes(x, t)) continue; const out = dt(t), back = dt(t) + 3 * DAY + (x.harig ? 20 : 16) * HR; if (s < back && e > out) return "בבית בסופ\"ש";
-  }
-  for (const c of CON.filter(c => c.soldier_id === x.id && c.kind === "vac")) {
-    const out = dt(addDays(c.d1, -1)) + (parseHM(c.leave_hm) ?? 12) * HR, back = dt(addDays(c.d2, 1)) + (parseHM(c.return_hm) ?? (x.harig ? 15 : 12)) * HR;
-    if (s < back + (x.harig ? 5 : 4) * HR && e > out - 12 * HR) return "בחופשה מאושרת";
-  }
+  const [s, e] = span(a); const w = away(x, s, e, true); if (w) return w;
   for (const b of assign.filter(b => b.who === x.n && !sameSlot(a, b))) {
     const [bs, be] = span(b);
-    if (a.k === "g" && b.k === "g") { if (s < be + 7 * HR && bs < e + 7 * HR) return `פחות מ-7 שעות מ${slotTxt(b)}`; }
-    else if (days(a).some(d => days(b).includes(d))) return `כבר יש לו ${b.k === "k" ? "מטבח" : "שמירה"} באותו יום`;
+    if (a.k === "g" && b.k === "g") { if (s < be && bs < e) return `באותו זמן: ${plain(b)}`; if (s < be + 7 * HR && bs < e + 7 * HR) return `פחות מ-7 שעות מ${plain(b)}`; }
+    else if (days(a).some(d => days(b).includes(d))) return `כבר יש ${lo(x)} ${ONE[b.k]} באותו יום`;
   }
   return "";
 }
-// who is fairer to take it (21.11): a real deficit in the fairness table first, then fewer duties in the 4 days around, then fewer this table
-function rank(a, assign, skip) {
+// department picture at the time of duty a (operational alternative, 15.11, 27.11): overlap with someone from the same department,
+// and how many of the department stay on call (present and free)
+function dept(x, a, assign) {
+  const [s, e] = span(a), mates = SOL.filter(m => m.d === x.d && m.n !== x.n && (!m.off || ROUNDS[m.rt]));
+  const busy = m => assign.some(b => b.who === m.n && span(b)[0] < e + (b.k === "g" && b.h < 8 ? 7 * HR : 0) && span(b)[1] > s);
+  const overlap = mates.filter(m => !m.off && assign.some(b => b.who === m.n && !sameSlot(a, b) && span(b)[0] < e && span(b)[1] > s)).map(m => m.n);
+  const onCall = mates.filter(m => !away(m, s, e, false) && !busy(m)).length;
+  return { overlap, onCall };
+}
+function candidates(a, assign, skip) {
   const t = a.k === "g" ? "bal_g" : "bal_k", [s] = span(a);
   return SOL.filter(x => !x.off && x.n !== skip).map(x => {
     const w = why(x, a, assign), mine = assign.filter(b => b.who === x.n);
-    const near = mine.filter(b => Math.abs(span(b)[0] - s) <= 4 * DAY).length, bal = (FAIR[x.id] || {})[t] || 0;
-    return { x, w, bal, near, total: mine.length };
-  }).sort((p, q) => (p.w ? 1 : 0) - (q.w ? 1 : 0) || p.bal - q.bal || p.near - q.near || p.total - q.total);
+    return { x, w, bal: (FAIR[x.id] || {})[t] || 0, near: mine.filter(b => Math.abs(span(b)[0] - s) <= 4 * DAY).length, total: mine.length, dp: dept(x, a, assign) };
+  });
 }
-const explain = r => r.w ? `לא פנוי: ${r.w}` : `פנוי · טבלת צדק ${r.bal > 0 ? "+" : ""}${r.bal} · ${r.near} תורנויות ב-4 הימים מסביב · ${r.total} בטבלה`;
+// fair (21.11): a real deficit first, then fewer duties in the 4 days around, then fewer this table.
+// operational: no overlap in the department, more of the department left on call, then fair.
+const fairCmp = (p, q) => (p.w ? 1 : 0) - (q.w ? 1 : 0) || p.bal - q.bal || p.near - q.near || p.total - q.total;
+const opCmp = (p, q) => (p.w ? 1 : 0) - (q.w ? 1 : 0) || p.dp.overlap.length - q.dp.overlap.length || q.dp.onCall - p.dp.onCall || fairCmp(p, q);
+const explain = r => r.w ? `לא פנוי: ${r.w}` : `טבלת צדק ${r.bal > 0 ? "+" : ""}${r.bal} · ${r.near} תורנויות ב-4 הימים מסביב · ${r.total} בטבלה · חפיפה במחלקה: ${r.dp.overlap.length ? esc(r.dp.overlap.join(", ")) : "אין"} · כוננים שנשארים במחלקה: ${r.dp.onCall}`;
 
 function drawPubs() {
   const t = todayIso(), cur = PUBS.find(p => p.start_date <= t && t <= p.end_date) || PUBS[PUBS.length - 1];
   $("pub").innerHTML = PUBS.map(p => `<option value="${p.id}"${p === cur ? " selected" : ""}>${esc(p.title)} (${dm(p.start_date)}–${dm(p.end_date)})</option>`).join("");
   pub = cur;
 }
-$("pub").onchange = () => { pub = PUBS.find(p => p.id === $("pub").value); pending = null; $("preview").innerHTML = ""; loadEdits(); };
-document.addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (!b) return; tab = b.dataset.t;
-  document.querySelectorAll("[data-t]").forEach(x => x.setAttribute("aria-pressed", x.dataset.t === tab));
-  $("absP").hidden = tab !== "abs"; $("mhP").hidden = tab !== "mh"; $("manP").hidden = tab !== "man"; $("preview").innerHTML = ""; pending = null; });
+$("pub").onchange = () => { pub = PUBS.find(p => p.id === $("pub").value); $("preview").innerHTML = ""; loadEdits(); };
+function setTab(t) { tab = t; document.querySelectorAll("[data-t]").forEach(x => x.setAttribute("aria-pressed", x.dataset.t === tab));
+  document.querySelectorAll("[data-p]").forEach(p => p.hidden = p.dataset.p !== tab); $("preview").innerHTML = ""; if (tab === "tbl") drawTable(); }
+document.addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (b) setTab(b.dataset.t);
+  const v = e.target.closest("[data-v]"); if (v) { tview = v.dataset.v; document.querySelectorAll("[data-v]").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === tview)); drawTable(); } });
+// the hour field follows the post (kitchen has no hour)
+document.addEventListener("input", e => { if (e.target.list && e.target.list.id === "poss") { const l = e.target.closest(".grid").querySelector(".hl"); if (l) l.hidden = /מטבח/.test(e.target.value); } });
 const range = (d1, h1, d2, h2) => { const a = parseDate(d1), b = d2.trim() ? parseDate(d2) : a, x = parseHM(h1) ?? 0, y = parseHM(h2) ?? 23.99;
   if (!a || !b) return null; const s = dt(a) + x * HR, e = dt(b) + y * HR; return e > s ? [s, e] : null; };
+function findSlots(d, posTxt, hTxt) {
+  if (/מטבח/.test(posTxt)) return pub.assign.filter(a => a.k === "k" && a.d1 === d);
+  const pos = /מחפ/.test(posTxt) ? "מחפה" : "ש.ג", h = parseHM(hTxt); return pub.assign.filter(a => a.k === "g" && a.date === d && a.pos === pos && (h == null || a.h === Math.floor(h)));
+}
+// one move when nobody is free (25.11): Y moves from his duty B to this slot, and Z (free) takes B. Never more than one move.
+function oneMove(a, assign, absent) {
+  let best = null;
+  for (const y of SOL.filter(y => !y.off && y.n !== absent)) {
+    const w = why(y, a, assign); if (!/^פחות מ-7|^באותו זמן|^כבר יש/.test(w)) continue;
+    for (const b of assign.filter(b => b.who === y.n && b.k === a.k)) {
+      const sim = assign.map(q => sameSlot(q, b) && q.who === y.n ? { ...q, who: null } : sameSlot(q, a) && q.who === absent ? { ...q, who: y.n } : q);
+      if (why(y, a, sim)) continue;
+      const z = candidates(b, sim, y.n).filter(r => !r.w && r.x.n !== absent).sort(fairCmp)[0]; if (!z) continue;
+      const score = z.bal * 10 + z.near; if (!best || score < best.score) best = { y: y.n, b, z: z.x.n, score, zr: z };
+    }
+  }
+  return best;
+}
 
-// ---- absence ----
+// ---- absence: two alternatives, chosen one slot after another so the second already sees the first (no chains, 21.11) ----
 $("aFind").onclick = () => {
   const out = $("aOut"), x = byName($("aWho").value.trim()); if (!x) { out.innerHTML = '<div class="msg bad">צריך לבחור חייל מהרשימה.</div>'; return; }
   const r = range($("aD1").value, $("aH1").value, $("aD2").value, $("aH2").value); if (!r) { out.innerHTML = '<div class="msg bad">הטווח לא ברור. אפשר להקליד למשל 25.11 ו-00:00 עד 26.11 ו-23:59.</div>'; return; }
   const hit = pub.assign.filter(a => a.who === x.n && span(a)[0] < r[1] && span(a)[1] > r[0]);
   if (!hit.length) { out.innerHTML = `<div class="msg warn">ל${esc(x.n)} אין תורנויות בטווח הזה בטבלה שפורסמה.</div>`; return; }
   const op = /מבצע/.test($("aWhy").value);
-  // the replacements are chosen one after another, so the second slot already sees the first choice (no chains, 21.11)
-  let sim = pub.assign.map(a => ({ ...a })); const rows = [];
-  for (const a of hit) { const R = rank(a, sim, x.n); const best = R.find(q => !q.w); rows.push({ a, R, pick: best ? best.x.n : "" });
-    if (best) { const t = sim.find(b => sameSlot(b, a) && b.who === x.n); if (t) t.who = best.x.n; } }
-  out.innerHTML = `<p class="hint">${op ? "היעדרות מבצעית: עולה מי שפנוי, טבלת הצדק לא נלקחת בחשבון בבחירה. החוב נוצר כרגיל, וביטולו ידני (21.11)." : "ההמלצה לכל משבצת היא ההוגנת מבין הפנויים. אפשר לבחור מישהו אחר."}</p>
-    <table><thead><tr><th>תורנות של ${esc(x.n)}</th><th>מחליף</th></tr></thead><tbody>${rows.map((q, i) => `<tr><td>${slotTxt(q.a)}</td><td>
-      <select data-i="${i}">${q.R.map(r => `<option value="${esc(r.x.n)}"${r.x.n === q.pick ? " selected" : ""}>${esc(r.x.n)}${r.w ? " ⚠" : ""}</option>`).join("")}<option value="">— להשאיר בלי שיבוץ —</option></select>
-      <div class="why" id="w${i}">${q.pick ? explain(q.R.find(r => r.x.n === q.pick)) : "אין אף חייל פנוי"}</div></td></tr>`).join("")}</tbody></table>
+  const build = cmp => { let sim = pub.assign.map(a => ({ ...a })); return hit.map(a => { const R = candidates(a, sim, x.n).sort(cmp), best = R.find(q => !q.w);
+    const mv = best ? null : oneMove(a, sim, x.n);
+    if (best) { const t = sim.find(b => sameSlot(b, a) && b.who === x.n); if (t) t.who = best.x.n; }
+    return { a, R, pick: best ? best.x.n : "", mv }; }); };
+  const alt = { op: build(opCmp), fair: build(fairCmp) };
+  const cell = (q, k, i) => `<select data-k="${k}" data-i="${i}">${q.R.map(r => `<option value="${esc(r.x.n)}"${r.x.n === q.pick ? " selected" : ""}>${esc(r.x.n)}${r.w ? " ⚠" : ""}</option>`).join("")}<option value="">— להשאיר בלי שיבוץ —</option></select>
+    <div class="why" id="w${k}${i}">${q.pick ? explain(q.R.find(r => r.x.n === q.pick)) : "אין אף חייל פנוי"}</div>
+    ${q.mv ? `<div class="msg warn" style="font-weight:600">הזזה אחת אפשרית (דורשת אישור, 25.11): ${esc(q.mv.y)} עובר/ת מ${plain(q.mv.b)} לכאן, ו${esc(q.mv.z)} לוקח/ת את ${plain(q.mv.b)}.<br><label class="chk"><input type="checkbox" data-mv="${k}${i}">השתמש בהזזה</label></div>` : ""}`;
+  out.innerHTML = `<p class="hint">${op ? "היעדרות מבצעית: עולה מי שפנוי. החוב נוצר כרגיל, וביטולו ידני (21.11)." : "שתי חלופות, תמיד (27.11). אפשר לשנות כל מחליף."}</p>
+    <table><thead><tr><th>תורנות של ${esc(x.n)}</th><th><label class="chk" style="color:#fff"><input type="radio" name="alt" value="op"${op ? " checked" : ""}>חלופה 1: מבצעית</label></th><th><label class="chk" style="color:#fff"><input type="radio" name="alt" value="fair"${op ? "" : " checked"}>חלופה 2: הוגנת</label></th></tr></thead>
+    <tbody>${hit.map((a, i) => `<tr><td>${slotTxt(a)}${alt.op[i].pick && alt.op[i].pick === alt.fair[i].pick ? '<br><span class="same">זהה בשתי החלופות</span>' : ""}</td><td>${cell(alt.op[i], "op", i)}</td><td>${cell(alt.fair[i], "fair", i)}</td></tr>`).join("")}</tbody></table>
     <button id="aGo">בדוק ואשר</button>`;
-  out.querySelectorAll("select[data-i]").forEach(s => s.onchange = () => { const q = rows[+s.dataset.i]; q.pick = s.value; const r = q.R.find(r => r.x.n === s.value); $("w" + s.dataset.i).textContent = r ? explain(r) : "המשבצת תישאר בלי שיבוץ"; });
-  $("aGo").onclick = () => preview({ kind: "absence", who: x.n, reason: $("aWhy").value.trim() || null, note: $("aNote").value.trim() || null,
-    changes: rows.map(q => ({ slot: q.a, from: x.n, to: q.pick || null, fair: $("aDebt").checked ? "debt" : "credit" })) });
+  out.querySelectorAll("select[data-k]").forEach(s => s.onchange = () => { const q = alt[s.dataset.k][+s.dataset.i]; q.pick = s.value; const r = q.R.find(r => r.x.n === s.value);
+    $("w" + s.dataset.k + s.dataset.i).innerHTML = r ? explain(r) : "המשבצת תישאר בלי שיבוץ"; });
+  $("aGo").onclick = () => {
+    const k = out.querySelector('input[name="alt"]:checked').value, fair = $("aDebt").checked ? "debt" : "credit", changes = [];
+    alt[k].forEach((q, i) => { const mv = q.mv && out.querySelector(`[data-mv="${k}${i}"]`)?.checked;
+      // with a move the debt goes to whoever really did more (25.11): Y moved (net 0), Z took one more
+      if (mv) { changes.push({ slot: q.a, from: x.n, to: q.mv.y, fair: "none" }, { slot: q.mv.b, from: q.mv.y, to: q.mv.z, fair, debtor: x.n }); }
+      else changes.push({ slot: q.a, from: x.n, to: q.pick || null, fair }); });
+    preview({ kind: "absence", who: x.n, reason: $("aWhy").value.trim() || null, note: $("aNote").value.trim() || null, changes, alt: k });
+  };
 };
 
 // ---- cancelled מחפה ----
@@ -226,15 +326,9 @@ $("mFind").onclick = () => {
 };
 
 // ---- manual change ----
-$("nPos").addEventListener("input", () => { $("nHL").hidden = /מטבח/.test($("nPos").value); });
-$("nLoad").onclick = () => {
-  const out = $("nOut"), d = parseDate($("nD").value); if (!d) { out.innerHTML = '<div class="msg bad">התאריך לא ברור.</div>'; return; }
-  let list;
-  if (/מטבח/.test($("nPos").value)) list = pub.assign.filter(a => a.k === "k" && a.d1 === d);
-  else { const pos = /מחפ/.test($("nPos").value) ? "מחפה" : "ש.ג", h = parseHM($("nH").value);
-    list = pub.assign.filter(a => a.k === "g" && a.date === d && a.pos === pos && (h == null || a.h === Math.floor(h))); }
-  if (!list.length) { out.innerHTML = '<div class="msg warn">אין משבצת כזו בטבלה שפורסמה. בדוק תאריך, עמדה ושעה.</div>'; return; }
-  out.innerHTML = list.map((a, i) => { const R = rank(a, pub.assign, a.who); return `<div class="card"><div>${slotTxt(a)} · עכשיו: <b>${esc(a.who || "ריק")}</b></div>
+function manualFor(list) {
+  const out = $("nOut");
+  out.innerHTML = list.map((a, i) => { const R = candidates(a, pub.assign, a.who).sort(fairCmp); return `<div class="card"><div>${slotTxt(a)} · עכשיו: <b>${esc(a.who || "ריק")}</b></div>
     <div class="grid"><label>במקומו<select data-n="${i}">${R.map(r => `<option value="${esc(r.x.n)}">${esc(r.x.n)}${r.w ? " ⚠ " + esc(r.w) : ""}</option>`).join("")}<option value="">— להשאיר ריק —</option></select></label>
     <label>טבלת הצדק<select data-f="${i}"><option value="debt">נוצר חוב (ברירת מחדל)</option><option value="credit">קרדיט בלבד, בלי חוב אישי</option><option value="none">בלי שינוי (החלפה חברית)</option></select></label></div>
     <label>סיבה (גלויה לכולם)<input data-r="${i}" placeholder="למשל: החלפה בהוראת רס&quot;פ"></label><label>🔒 הערה לעורכים בלבד<input data-o="${i}"></label>
@@ -242,49 +336,110 @@ $("nLoad").onclick = () => {
   out.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { const i = +b.dataset.go, a = list[i], to = out.querySelector(`[data-n="${i}"]`).value || null;
     if (to === a.who) return; preview({ kind: "manual", who: a.who, reason: out.querySelector(`[data-r="${i}"]`).value.trim() || null, note: out.querySelector(`[data-o="${i}"]`).value.trim() || null,
       changes: [{ slot: a, from: a.who, to, fair: out.querySelector(`[data-f="${i}"]`).value }] }); });
+}
+$("nLoad").onclick = () => { const d = parseDate($("nD").value); if (!d) { $("nOut").innerHTML = '<div class="msg bad">התאריך לא ברור.</div>'; return; }
+  const list = findSlots(d, $("nPos").value, $("nH").value); if (!list.length) { $("nOut").innerHTML = '<div class="msg warn">אין משבצת כזו בטבלה שפורסמה. בדוק תאריך, עמדה ושעה.</div>'; return; }
+  manualFor(list); };
+
+// ---- swap between two soldiers ----
+$("sGo").onclick = () => {
+  const out = $("sOut"), d1 = parseDate($("s1D").value), d2 = parseDate($("s2D").value);
+  if (!d1 || !d2) { out.innerHTML = '<div class="msg bad">תאריך לא ברור.</div>'; return; }
+  const A = findSlots(d1, $("s1P").value, $("s1H").value).filter(a => a.who), B = findSlots(d2, $("s2P").value, $("s2H").value).filter(a => a.who);
+  if (A.length !== 1 || B.length !== 1) { out.innerHTML = `<div class="msg bad">${A.length !== 1 ? "תורנות 1" : "תורנות 2"} לא ברורה: ${(A.length !== 1 ? A : B).length ? "יש כמה משבצות כאלה, צריך לציין שעה" : "אין משבצת משובצת כזו"}.</div>`; return; }
+  const a = A[0], b = B[0]; if (a.who === b.who) { out.innerHTML = '<div class="msg bad">שתי התורנויות של אותו חייל.</div>'; return; }
+  const cross = a.k !== b.k;
+  out.innerHTML = `<p>${slotTxt(a)}: <b>${esc(a.who)}</b> ⇄ ${slotTxt(b)}: <b>${esc(b.who)}</b></p>${cross ? `<label>שמירה מול מטבח: מה קורה בטבלת הצדק?<select id="sFair"><option value="done">לפי מה שביצע (כל אחד: מינוס בסוג שוויתר עליו, פלוס בסוג שעשה)</option><option value="none">בלי שינוי</option></select></label>` : '<p class="hint">אותו סוג: טבלת הצדק לא משתנה (24.11).</p>'}<button id="sOk">המשך</button>`;
+  $("sOk").onclick = () => { const f = cross && $("sFair").value === "done" ? "credit" : "none";
+    preview({ kind: "swap", who: `${a.who} ⇄ ${b.who}`, reason: $("sWhy").value.trim() || null, note: $("sNote").value.trim() || null,
+      changes: [{ slot: a, from: a.who, to: b.who, fair: f }, { slot: b, from: b.who, to: a.who, fair: f }] }); };
 };
 
-// ---- preview: before ← after, what changes in the fairness table, warnings; then approve and publish ----
-const TYPE = { g: "שמירות", k: "מטבחים" };
-function effects(ed) {
-  const m = {}; const add = (n, t, v) => { if (!n || !v) return; m[n] ||= { g: 0, k: 0, mh: 0 }; m[n][t] += v; };
+// ---- extra duty (27.11): not on the רס"ר board; two alternatives, or by hand ----
+$("xFind").onclick = () => {
+  const out = $("xOut"), d = parseDate($("xD").value); if (!d) { out.innerHTML = '<div class="msg bad">התאריך לא ברור.</div>'; return; }
+  let a; if (/מטבח/.test($("xP").value)) a = { k: "k", pos: "מטבח", d1: d, d2: d };
+  else { const h = parseHM($("xH").value); if (![8, 12, 16, 20, 0, 4].includes(h)) { out.innerHTML = '<div class="msg bad">שעת התחלה: 08, 12, 16, 20, 00 או 04.</div>'; return; }
+    a = { k: "g", pos: /מחפ/.test($("xP").value) ? "מחפה" : "ש.ג", date: d, h }; }
+  const C = candidates(a, pub.assign, null), op = [...C].sort(opCmp), fa = [...C].sort(fairCmp);
+  out.innerHTML = `<p><b>${slotTxt(a)}</b></p><div class="grid">
+    <label>חלופה 1: מבצעית<select id="xOp">${op.map(r => `<option value="${esc(r.x.n)}">${esc(r.x.n)}${r.w ? " ⚠" : ""}</option>`).join("")}</select><span class="why" id="xOpW">${explain(op[0])}</span></label>
+    <label>חלופה 2: הוגנת<select id="xFa">${fa.map(r => `<option value="${esc(r.x.n)}">${esc(r.x.n)}${r.w ? " ⚠" : ""}</option>`).join("")}</select><span class="why" id="xFaW">${explain(fa[0])}</span></label></div>
+    ${op[0].x.n === fa[0].x.n ? '<span class="same">זהה בשתי החלופות</span>' : ""}
+    <div class="row"><label class="chk"><input type="radio" name="xalt" value="xOp">מבצעית</label><label class="chk"><input type="radio" name="xalt" value="xFa" checked>הוגנת</label></div><button id="xGo">בדוק ואשר</button>`;
+  ["xOp", "xFa"].forEach(id => $(id).onchange = () => { $(id + "W").innerHTML = explain(C.find(r => r.x.n === $(id).value)); });
+  $("xGo").onclick = () => { const who = $(out.querySelector('input[name="xalt"]:checked').value).value;
+    preview({ kind: "extra", who, reason: $("xWhy").value.trim() || "תורנות נוספת", note: $("xNote").value.trim() || null, changes: [{ slot: a, from: null, to: who, fair: "extra", add: true }] }); };
+};
+
+// ---- the table: click a duty to change it ----
+function drawTable() {
+  if (!pub) return; const ds = []; for (let d = pub.start_date; d <= pub.end_date; d = addDays(d, 1)) ds.push(d);
+  if (tview === "g") {
+    const G = {}; pub.assign.forEach((a, i) => { if (a.k === "g") ((G[a.date] ||= {})[a.pos] ||= {})[a.h] = i; });
+    $("tOut").innerHTML = `<table class="grid"><colgroup><col style="width:44px"><col style="width:30px"><col style="width:44px"><col><col><col><col><col><col></colgroup>
+      <thead><tr><th>תאריך</th><th>יום</th><th></th>${["08–12", "12–16", "16–20", "20–24", "00–04", "04–08"].map(x => `<th><bdi dir="ltr">${x}</bdi></th>`).join("")}</tr></thead><tbody>` +
+      ds.map(d => ["ש.ג", "מחפה"].map((p, j) => `<tr class="${j ? "mh" : "sg"}">${j ? "" : `<td class="dt" rowspan="2">${dm(d)}</td><td class="dw" rowspan="2">${DOW[dow(d)]}</td>`}<td class="pos">${p}</td>` +
+        [8, 12, 16, 20, 0, 4].map(h => { const i = G[d] && G[d][p] && G[d][p][h]; const a = i != null ? pub.assign[i] : null;
+          return a ? `<td class="c" data-a="${i}">${a.cancelled ? '<span style="font-weight:400">בוטל</span>' : esc(a.who || "ריק")}</td>` : '<td class="c no"></td>'; }).join("") + "</tr>").join("")).join("") + "</tbody></table>";
+  } else {
+    const K = {}; pub.assign.forEach((a, i) => { if (a.k === "k") (K[a.d1] ||= []).push(i); });
+    $("tOut").innerHTML = `<table><thead><tr><th>תאריך</th><th>תורנים (לחיצה לשינוי)</th></tr></thead><tbody>${Object.keys(K).sort().map(d => `<tr><td>${DAYN[dow(d)]} ${dm(d)}</td><td>${K[d].map(i => `<button class="link" data-a="${i}">${esc(pub.assign[i].who || "ריק")}</button>`).join(" · ")}</td></tr>`).join("")}</tbody></table>`;
+  }
+  $("tOut").querySelectorAll("[data-a]").forEach(c => c.onclick = () => { const a = pub.assign[+c.dataset.a]; if (a.cancelled) return; setTab("man");
+    $("nD").value = dm(a.date || a.d1); $("nPos").value = a.k === "k" ? "מטבח" : a.pos; $("nH").value = a.k === "g" ? `${hh(a.h)}:00` : ""; manualFor([a]); $("nOut").scrollIntoView({ behavior: "smooth" }); });
+}
+
+// ---- preview: before ← after, the fairness table, warnings; then approve and publish ----
+function effects(ed, sign = 1) {
+  const m = {}; const add = (n, t, v) => { if (!n || !v) return; m[n] ||= { g: 0, k: 0, mh: 0 }; m[n][t] += v * sign; };
   for (const c of ed.changes) {
     if (c.fair === "cancel_mh") { add(c.from, "mh", 1); continue; }
     if (c.fair === "none") continue;
-    add(c.from, c.slot.k, -1); add(c.to, c.slot.k, +1);
+    if (c.fair === "extra") { add(c.to, c.slot.k, +1); continue; }
+    add(c.debtor || c.from, c.slot.k, -1); add(c.to, c.slot.k, +1);
   }
   return m;
 }
+function applyTo(assign, ed) {
+  const after = assign.map(a => ({ ...a }));
+  for (const c of ed.changes) {
+    if (c.add) { after.push({ ...c.slot, who: c.to, extra: true }); continue; }
+    const t = after.find(b => sameSlot(b, c.slot) && b.who === c.from && !b.cancelled); if (t) { t.who = c.to; if (c.fair === "cancel_mh") t.cancelled = true; }
+  }
+  return after;
+}
 function preview(ed) {
-  pending = ed; const fx = effects(ed);
-  // a physically impossible result blocks (24.11): the same soldier twice at the same time, or inside an approved vacation
-  let after = pub.assign.map(a => ({ ...a })); const warns = [], blocks = [];
-  for (const c of ed.changes) { const t = after.find(b => sameSlot(b, c.slot) && b.who === c.from); if (t) { t.who = c.to; if (c.fair === "cancel_mh") t.cancelled = true; } }
-  for (const c of ed.changes.filter(c => c.to)) { const w = why(byName(c.to), c.slot, after); if (w) (/בחופשה|באותו זמן/.test(w) ? blocks : warns).push(`${esc(c.to)} ב${slotTxt(c.slot)}: ${esc(w)}`); }
+  const fx = effects(ed), after = applyTo(pub.assign, ed), warns = [], blocks = [];
+  // physically impossible blocks (24.11): two duties at the same time, or inside an approved vacation
+  for (const c of ed.changes.filter(c => c.to)) { const w = why(byName(c.to), c.slot, after); if (w) (/בחופשה|^באותו זמן/.test(w) ? blocks : warns).push(`${esc(c.to)} ב${slotTxt(c.slot)}: ${esc(w)}`); }
   for (const c of ed.changes.filter(c => !c.to && c.fair !== "cancel_mh")) warns.push(`${slotTxt(c.slot)} תישאר בלי שיבוץ`);
   $("preview").innerHTML = `<div class="card"><h2>לפני ← אחרי</h2>
-    <table><thead><tr><th>תורנות</th><th>שינוי</th></tr></thead><tbody>${ed.changes.map(c => `<tr><td>${slotTxt(c.slot)}</td><td><s>${esc(c.from || "ריק")}</s> ← ${c.fair === "cancel_mh" ? "<b>בוטל</b>" : `<span class="new">${esc(c.to || "ריק")}</span>`}</td></tr>`).join("")}</tbody></table>
+    <table><thead><tr><th>תורנות</th><th>שינוי</th></tr></thead><tbody>${ed.changes.map(c => `<tr><td>${slotTxt(c.slot)}${c.add ? " <b>(נוספה)</b>" : ""}</td><td>${c.add ? "" : `<s>${esc(c.from || "ריק")}</s> ← `}${c.fair === "cancel_mh" ? "<b>בוטל</b>" : `<span class="new">${esc(c.to || "ריק")}</span>`}</td></tr>`).join("")}</tbody></table>
     <h2>טבלת הצדק</h2>${Object.keys(fx).length ? `<ul class="hint" style="margin:0">${Object.entries(fx).map(([n, v]) => `<li><b>${esc(n)}</b>: ${["g", "k"].filter(t => v[t]).map(t => `${TYPE[t]} ${v[t] > 0 ? "+" : ""}${v[t]}`).join(", ")}${v.mh ? ` מחפה בוטל +${v.mh}` : ""}</li>`).join("")}</ul>` : '<p class="hint">בלי שינוי.</p>'}
-    ${ed.changes.some(c => c.fair === "debt") ? `<p class="hint">ייפתח חוב: ${ed.changes.filter(c => c.fair === "debt" && c.to).map(c => `${esc(c.from)} חייב ${TYPE[c.slot.k] === "שמירות" ? "שמירה" : "מטבח"} ל${esc(c.to)}`).join(", ")}.</p>` : ""}
+    ${ed.changes.some(c => c.fair === "debt" && c.to) ? `<p class="hint">ייפתח חוב: ${ed.changes.filter(c => c.fair === "debt" && c.to).map(c => `${esc(c.debtor || c.from)} חייב/ת ${ONE[c.slot.k]} ל${esc(c.to)}`).join(", ")}.</p>` : ""}
     ${blocks.length ? `<div class="msg bad">🚨 לא אפשרי פיזית (חוסם): ${blocks.join("; ")}</div>` : ""}${warns.length ? `<div class="msg warn">⚠ ${warns.join("<br>⚠ ")}</div>` : ""}
     <div class="row"><button id="pGo"${blocks.length ? " disabled" : ""}>אשר ופרסם</button><button class="ghost" id="pNo">חזרה בלי לאשר</button></div><div id="pMsg"></div></div>`;
-  $("pNo").onclick = () => { $("preview").innerHTML = ""; pending = null; };
-  $("pGo").onclick = () => approve(ed, after);
+  $("pNo").onclick = () => { $("preview").innerHTML = ""; };
+  $("pGo").onclick = () => commit(ed, after, fx, false);
   $("preview").scrollIntoView({ behavior: "smooth" });
 }
-async function approve(ed, after) {
-  $("pGo").disabled = true; status("busy", "מעדכן…"); const fx = effects(ed), msg = t => $("pMsg").innerHTML = t;
-  // 1) the fairness table (21.11: it changes only on approval)
+// write the fairness changes, the debts, a new published version, and the log row (or mark a reverted one)
+async function commit(ed, after, fx, revertOf) {
+  const btn = $("pGo"); if (btn) btn.disabled = true; status("busy", "מעדכן…");
+  const say = t => { const m = $("pMsg") || $("preview"); m.innerHTML = t; };
   for (const [n, v] of Object.entries(fx)) { const x = byName(n); if (!x) continue; const f = FAIR[x.id] || {};
-    const nv = { bal_g: (f.bal_g || 0) + v.g, bal_k: (f.bal_k || 0) + v.k, cancelled_mh: (f.cancelled_mh || 0) + v.mh };
+    const nv = { bal_g: (f.bal_g || 0) + v.g, bal_k: (f.bal_k || 0) + v.k, cancelled_mh: Math.max(0, (f.cancelled_mh || 0) + v.mh) };
     if (Math.abs(nv.bal_g) >= 4 || Math.abs(nv.bal_k) >= 4) nv.big_ok = false;
     const { data, error } = await sb.from("fairness").update(nv).eq("soldier_id", x.id).select("*").single();
-    if (error) { msg(`<div class="msg bad">נעצר בטבלת הצדק (${esc(n)}): ${esc(error.message)}. שום דבר לא פורסם.</div>`); status("bad", "לא הושלם"); return; }
+    if (error) { say(`<div class="msg bad">נעצר בטבלת הצדק (${esc(n)}): ${esc(error.message)}. שום דבר לא פורסם.</div>`); status("bad", "לא הושלם"); return; }
     FAIR[x.id] = data; }
-  for (const c of ed.changes.filter(c => c.fair === "debt" && c.to && c.from)) {
-    await sb.from("fairness_events").insert({ kind: "debt", soldier_id: byName(c.from)?.id, other_id: byName(c.to)?.id, who: c.from, other_who: c.to, type: c.slot.k, amount: 1,
-      note: `${ed.reason || "שינוי"} · ${slotTxt(c.slot).replace(/<[^>]+>/g, "")}`, data: { nums: true, edit: true } }); }
-  // 2) the updated table at the same link (5.1), with a fresh fairness snapshot
+  const editId = revertOf ? revertOf.id : newId();
+  if (revertOf) await sb.from("fairness_events").delete().eq("kind", "debt").eq("data->>edit_id", editId);
+  else for (const c of ed.changes.filter(c => c.fair === "debt" && c.to && (c.debtor || c.from))) {
+    const debtor = c.debtor || c.from;
+    await sb.from("fairness_events").insert({ kind: "debt", soldier_id: byName(debtor)?.id, other_id: byName(c.to)?.id, who: debtor, other_who: c.to, type: c.slot.k, amount: 1,
+      note: `${ed.reason || "שינוי"} · ${plain(c.slot)}`, data: { nums: true, edit: true, edit_id: editId } }); }
   const ev = await sb.from("fairness_events").select("soldier_id,other_id,who,other_who,type,amount").eq("kind", "debt").is("closed_at", null);
   const S = Object.fromEntries(SOL.map(x => [x.id, x]));
   const fairness = { rows: Object.values(FAIR).filter(x => S[x.soldier_id] && !S[x.soldier_id].off).map(x => ({ n: S[x.soldier_id].n, d: S[x.soldier_id].d, ex: !!S[x.soldier_id].exK,
@@ -292,18 +447,34 @@ async function approve(ed, after) {
     debts: (ev.data || []).map(e => ({ from: (S[e.soldier_id] || {}).n || e.who, to: (S[e.other_id] || {}).n || e.other_who, type: e.type, amount: e.amount })) };
   const { data: np, error: pe } = await sb.from("publications").insert({ board_id: pub.board_id, title: pub.title, start_date: pub.start_date, end_date: pub.end_date,
     assign: after, nogad: pub.nogad || {}, fairness }).select("*").single();
-  if (pe) { msg(`<div class="msg bad">טבלת הצדק עודכנה, אבל הטבלה לא פורסמה: ${esc(pe.message)}. נסה שוב.</div>`); status("bad", "לא פורסם"); return; }
-  // 3) "שינויים החודש"
-  await sb.from("edits").insert({ board_id: pub.board_id, publication_id: np.id, kind: ed.kind, who: ed.who, reason: ed.reason, note: ed.note, changes: ed.changes });
-  PUBS = PUBS.map(p => p.board_id === np.board_id ? np : p); pub = np; pending = null;
-  $("preview").innerHTML = `<div class="msg ok">אושר ופורסם ✓ החיילים רואים את הטבלה המעודכנת בקישור, וטבלת הצדק עודכנה. <a href="view.html" target="_blank">פתח את מה שהחיילים רואים ←</a></div>`;
-  ["aOut", "mOut", "nOut"].forEach(id => $(id).innerHTML = ""); status("ok", "פורסם ✓"); loadEdits();
+  if (pe) { say(`<div class="msg bad">טבלת הצדק עודכנה, אבל הטבלה לא פורסמה: ${esc(pe.message)}. נסה שוב.</div>`); status("bad", "לא פורסם"); return; }
+  if (revertOf) await sb.from("edits").update({ reverted_at: new Date().toISOString(), reverted_by: me.email }).eq("id", editId);
+  else await sb.from("edits").insert({ id: editId, board_id: pub.board_id, publication_id: np.id, kind: ed.kind, who: ed.who, reason: ed.reason, note: ed.note, changes: ed.changes });
+  PUBS = PUBS.map(p => p.board_id === np.board_id ? np : p); pub = np;
+  $("preview").innerHTML = `<div class="msg ok">${revertOf ? "השינוי בוטל ופורסם ✓" : "אושר ופורסם ✓"} החיילים רואים את הטבלה המעודכנת בקישור, וטבלת הצדק עודכנה. <a href="view.html" target="_blank">פתח את מה שהחיילים רואים ←</a></div>`;
+  ["aOut", "mOut", "nOut", "sOut", "xOut"].forEach(id => $(id).innerHTML = ""); status("ok", "פורסם ✓"); loadEdits();
+}
+// "בטל שינוי" (20.11): puts the slots back, reverses the fairness changes and deletes the debts this change opened
+async function revert(e, btn) {
+  if (btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "בטוח? לחץ שוב לביטול"; return; }
+  const back = { changes: e.changes.map(c => c.add ? { ...c, remove: true } : { ...c, from: c.to, to: c.from, back: true }) };
+  let after = pub.assign.map(a => ({ ...a })), miss = 0;
+  for (const c of e.changes) {
+    if (c.add) { const i = after.findIndex(b => sameSlot(b, c.slot) && b.who === c.to && b.extra); if (i >= 0) after.splice(i, 1); else miss++; continue; }
+    const t = after.find(b => sameSlot(b, c.slot) && (c.fair === "cancel_mh" ? b.cancelled && b.who === null : b.who === c.to));
+    if (t) { t.who = c.from; delete t.cancelled; } else miss++;
+  }
+  if (miss) { status("bad", "לא בוטל"); $("preview").innerHTML = `<div class="msg bad">אי אפשר לבטל: ${miss} מהמשבצות כבר השתנו אחרי השינוי הזה. בטל קודם את השינויים המאוחרים יותר.</div>`; return; }
+  await commit(back, after, effects(e, -1), e);
 }
 function drawLog() {
-  const K = { absence: "היעדרות", cancel_mh: "ביטול מחפה", manual: "שינוי ידני" };
-  $("log").innerHTML = EDITS.length ? EDITS.map(e => `<li><b>${K[e.kind] || e.kind}</b>${e.who ? ` · ${esc(e.who)}` : ""}${e.reason ? ` · ${esc(e.reason)}` : ""} · <span class="hint">${new Date(e.created_at).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
-      <div class="hint">${e.changes.map(c => `${slotTxt(c.slot)}: ${esc(c.from || "ריק")} ← ${c.fair === "cancel_mh" ? "בוטל" : esc(c.to || "ריק")}${c.fair === "debt" ? " (חוב)" : c.fair === "none" ? " (בלי שינוי בצדק)" : ""}`).join("<br>")}</div>
+  const K = { absence: "היעדרות", cancel_mh: "ביטול מחפה", manual: "שינוי ידני", swap: "החלפה בין שני חיילים", extra: "תורנות נוספת" };
+  const live = EDITS.filter(e => !e.reverted_at);
+  $("log").innerHTML = EDITS.length ? EDITS.map(e => `<li class="${e.reverted_at ? "rev" : ""}"><b>${K[e.kind] || e.kind}</b>${e.who ? ` · ${esc(e.who)}` : ""}${e.reason ? ` · ${esc(e.reason)}` : ""} · <span class="hint">${new Date(e.created_at).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+      ${e.reverted_at ? ` · <b>בוטל</b>` : (e === live[0] ? ` <button class="link" data-rv="${e.id}" style="color:var(--bad)">בטל שינוי</button>` : "")}
+      <div class="hint">${e.changes.map(c => `${slotTxt(c.slot)}: ${c.add ? "נוספה ← " : `${esc(c.from || "ריק")} ← `}${c.fair === "cancel_mh" ? "בוטל" : esc(c.to || "ריק")}${c.fair === "debt" ? ` (חוב${c.debtor ? " של " + esc(c.debtor) : ""})` : c.fair === "none" ? " (בלי שינוי בצדק)" : ""}`).join("<br>")}</div>
       ${e.note ? `<div class="hint">🔒 ${esc(e.note)}</div>` : ""}</li>`).join("") : '<li class="hint">עוד אין שינויים בטבלה הזו.</li>';
+  $("log").querySelectorAll("[data-rv]").forEach(b => b.onclick = () => revert(EDITS.find(e => e.id === b.dataset.rv), b));
 }
 
 await load();
