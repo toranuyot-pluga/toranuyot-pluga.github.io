@@ -5,59 +5,111 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <script src="./js/display.js?v=20261201f"></script>
 <title>טבלת תורנויות – כניסת עורכים</title>
+<meta name="theme-color" content="#1d3f7a">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
 <style>
-:root{--bg:#fff;--fg:#1d2327;--muted:#5d6970;--line:#9aa3aa;--soft:#f2f4f6;--accent:#4a86e8;--ok-bg:#e0f2e3;--ok:#14532d;--bad:#a12b2b;
+/* Entry screen (redesigned 1.12): login card, then a menu in the order of the monthly work. Works with the dark display (js/display.js). */
+:root{--bg:#f4f6fa;--card:#fff;--fg:#1d2327;--muted:#5d6970;--line:#d5dbe3;--soft:#eef2f7;--accent:#2f6fd6;--accent-2:#1d3f7a;--ok-bg:#e0f2e3;--ok:#14532d;--bad:#a12b2b;
+ --hero1:#1d3f7a;--hero2:#2f6fd6;--tile-ico:#e8f0fd;
  --f-display:"Rubik",system-ui,sans-serif;--f-body:"Assistant",system-ui,sans-serif}
+html.dark{--card:#1a2226;--accent:#5b9bf0;--accent-2:#9cc4f5;--hero1:#0f2447;--hero2:#1d4e94;--tile-ico:#1c2f4a;--soft:#1f292e}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:16px;line-height:1.4;padding:16px max(14px,env(safe-area-inset-left,0px))}
-.wrap{max-width:460px;margin:8vh auto 0;display:flex;flex-direction:column;gap:14px}
-h1{font-family:var(--f-display);font-size:1.35rem;margin:0}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:16px;line-height:1.45;min-height:100vh}
+.hero{background:linear-gradient(135deg,var(--hero1),var(--hero2));color:#fff;padding:34px 18px 76px;text-align:center;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px);background-size:26px 26px;pointer-events:none}
+.emblem{width:64px;height:64px;border-radius:18px;background:rgba(255,255,255,.14);display:inline-flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);position:relative;z-index:1}
+.hero h1{font-family:var(--f-display);font-size:1.6rem;margin:12px 0 2px;position:relative;z-index:1}
+.hero p{margin:0;opacity:.85;font-size:.95rem;position:relative;z-index:1}
+.wrap{max-width:520px;margin:-52px auto 0;padding:0 max(14px,env(safe-area-inset-left,0px)) 32px;position:relative;z-index:2;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:14px;box-shadow:0 8px 24px rgba(16,32,64,.08)}
+html.dark .card{box-shadow:none}
+h2{font-family:var(--f-display);font-size:1.15rem;margin:0}
 p{margin:0}
-.hint{color:var(--muted);font-size:.92rem}
-.card{border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
-label{display:flex;flex-direction:column;gap:6px;font-weight:600;color:var(--muted);font-size:.9rem}
-input{font:inherit;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-height:44px;direction:ltr;text-align:left}
-button,a.btn{font:inherit;font-weight:700;border-radius:8px;padding:10px 16px;min-height:44px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff;text-decoration:none;text-align:center;display:block}
-button.ghost,a.btn.ghost{background:transparent;color:var(--accent)}
-button:disabled{opacity:.6;cursor:default}
-.msg{border-radius:8px;padding:8px 12px;font-weight:600}
+.hint{color:var(--muted);font-size:.9rem}
+label{display:flex;flex-direction:column;gap:6px;font-weight:700;color:var(--muted);font-size:.85rem}
+.field{position:relative}
+.field svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);opacity:.55}
+input{font:inherit;width:100%;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 40px 11px 12px;padding-left:40px;min-height:48px;direction:ltr;text-align:left}
+input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.btn{font:inherit;font-weight:700;border-radius:10px;padding:12px 16px;min-height:48px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff;text-decoration:none;text-align:center;display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
+.btn:disabled{opacity:.6;cursor:default}
+.linkbtn{font:inherit;font-weight:700;border:none;background:none;color:var(--accent);cursor:pointer;padding:4px 2px}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.steps li{display:flex;gap:10px;align-items:flex-start;font-size:.92rem}
+.steps b.n{flex:none;width:24px;height:24px;border-radius:50%;background:var(--tile-ico);color:var(--accent-2);display:inline-flex;align-items:center;justify-content:center;font-size:.8rem}
+.msg{border-radius:10px;padding:10px 12px;font-weight:600}
 .msg.ok{background:var(--ok-bg);color:var(--ok)}
 .msg.bad{background:#fde3e3;color:var(--bad)}
-.who{background:var(--soft);border-radius:8px;padding:8px 12px}
+.hello{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.hello .who{font-size:.85rem;color:var(--muted)}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.tile{display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--fg);text-decoration:none;transition:transform .12s,box-shadow .12s,border-color .12s;position:relative}
+.tile:hover,.tile:focus-visible{border-color:var(--accent);box-shadow:0 4px 14px rgba(47,111,214,.15);transform:translateY(-1px);outline:none}
+.tile .ico{width:38px;height:38px;border-radius:11px;background:var(--tile-ico);color:var(--accent-2);display:flex;align-items:center;justify-content:center}
+.tile b{font-family:var(--f-display);font-size:1rem;font-weight:700}
+.tile span{font-size:.8rem;color:var(--muted);line-height:1.3}
+.tile .num{position:absolute;top:10px;left:12px;font-size:.72rem;font-weight:800;color:var(--muted);opacity:.7}
+.tile.wide{grid-column:1 / -1;flex-direction:row;align-items:center;gap:12px}
+.tile.wide > div{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.share{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--soft);border-radius:12px;padding:10px 12px}
+.share code{direction:ltr;font-size:.85rem;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.share button{font:inherit;font-size:.85rem;font-weight:700;border:1px solid var(--accent);background:transparent;color:var(--accent);border-radius:8px;padding:6px 12px;cursor:pointer}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.sk{height:14px;border-radius:7px;background:var(--soft);animation:pulse 1.2s infinite ease-in-out}
+@keyframes pulse{50%{opacity:.45}}
+@media (max-width:360px){.tiles{grid-template-columns:1fr}}
 bdi{unicode-bidi:isolate}
 </style>
 </head>
 <body>
+<header class="hero">
+  <div class="emblem" aria-hidden="true">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2"/></svg>
+  </div>
+  <h1>טבלת תורנויות</h1>
+  <p>שמירות ומטבחים · שיבוץ אוטומטי והוגן</p>
+</header>
+
 <main class="wrap">
-  <h1>טבלת תורנויות · עורכים</h1>
+  <section class="card" id="loading" aria-busy="true"><div class="sk" style="width:60%"></div><div class="sk"></div><div class="sk" style="width:80%"></div></section>
 
-  <section class="card" id="loading"><p class="hint">טוען…</p></section>
-
-  <!-- לא מחובר: הזנת מייל, ונשלח קישור כניסה -->
+  <!-- not signed in: an email, and a one-time sign-in link is sent -->
   <section class="card" id="login" hidden>
-    <p>כניסה לעורכים בלבד. מזינים מייל, ומקבלים במייל קישור כניסה חד-פעמי. אין סיסמה.</p>
-    <label>מייל<input id="email" type="email" autocomplete="email" inputmode="email" placeholder="name@gmail.com"></label>
-    <button id="send">שלח לי קישור כניסה</button>
+    <div><h2>כניסת עורכים</h2><p class="hint">בלי סיסמה: מקבלים קישור כניסה במייל.</p></div>
+    <label>מייל
+      <span class="field"><input id="email" type="email" autocomplete="email" inputmode="email" placeholder="name@gmail.com">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span>
+    </label>
+    <button class="btn" id="send">שלח לי קישור כניסה</button>
     <div id="loginMsg"></div>
-    <p class="hint">מתחברים פעם אחת בכל מכשיר ודפדפן, ונשארים מחוברים עד שלוחצים "התנתק".</p>
+    <ol class="steps">
+      <li><b class="n">1</b><span>מזינים את המייל של חשבון התורנויות ולוחצים "שלח".</span></li>
+      <li><b class="n">2</b><span>פותחים את המייל <b>באותו מכשיר</b> ולוחצים על הקישור.</span></li>
+      <li><b class="n">3</b><span>נשארים מחוברים במכשיר הזה עד שלוחצים "התנתק".</span></li>
+    </ol>
   </section>
 
-  <!-- מחובר -->
+  <!-- signed in -->
   <section class="card" id="home" hidden>
-    <div class="who">מחובר/ת בתור <bdi dir="ltr" id="me"></bdi></div>
+    <div class="hello"><div><h2 id="hi">שלום</h2><p class="hint" id="today"></p></div><span class="who">מחובר/ת: <bdi dir="ltr" id="me"></bdi></span></div>
     <div id="notEditor" class="msg bad" hidden>המייל הזה לא ברשימת העורכים, ולכן אין גישה לעריכה. צריך להיכנס עם חשבון התורנויות.</div>
-    <nav id="menu" hidden style="display:flex;flex-direction:column;gap:10px">
-      <a class="btn" href="soldiers.html">נתוני חיילים</a>
-      <a class="btn" href="constraints.html">אילוצי חיילים</a>
-      <a class="btn" href="boards.html">לוחות הרס"ר ושיבוץ</a>
-      <a class="btn" href="fairness.html">טבלת צדק</a>
-      <a class="btn" href="edits.html">עריכות חריגות (אחרי פרסום)</a>
-      <a class="btn" href="settings.html">הגדרות</a>
-      <a class="btn ghost" href="guide.html">מדריך לעורך</a>
+    <nav id="menu" hidden aria-label="תפריט">
+      <div class="tiles">
+        <a class="tile" href="soldiers.html"><i class="num">1</i><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.8 2.5 3 5.2"/></svg></div><b>נתוני חיילים</b><span>מחלקות, פטורים, סבבים ושחרור</span></a>
+        <a class="tile" href="constraints.html"><i class="num">2</i><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="m9 12 2 2 4-4"/></svg></div><b>אילוצי חיילים</b><span>חופשות, בקשות ותורנויות קבועות</span></a>
+        <a class="tile" href="boards.html"><i class="num">3</i><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16M15 4v16"/></svg></div><b>לוחות ושיבוץ</b><span>לוחות הרס"ר, הרצת המנוע ופרסום</span></a>
+        <a class="tile" href="edits.html"><i class="num">4</i><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/></svg></div><b>עריכות חריגות</b><span>היעדרות, החלפות ושינויים אחרי פרסום</span></a>
+        <a class="tile" href="fairness.html"><i class="num">5</i><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M5 20h14"/><path d="M4 8h16"/><path d="m4 8-2.5 6a3 3 0 0 0 5 0L4 8zM20 8l-2.5 6a3 3 0 0 0 5 0L20 8z"/></svg></div><b>טבלת צדק</b><span>ציונים, חובות והחלפות</span></a>
+        <a class="tile" href="settings.html"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></div><b>הגדרות</b><span>סבבים, שעות, תצוגה וגיבוי</span></a>
+        <a class="tile wide" href="guide.html"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5z"/><path d="M4 19a2 2 0 0 1 2-2h13v4H6a2 2 0 0 1-2-2z"/></svg></div><div><b>מדריך לעורך</b><span>איך עובדים עם המערכת, חודש אחרי חודש</span></div></a>
+      </div>
     </nav>
-    <button class="ghost" id="out">התנתק</button>
+    <div class="share" id="share" hidden>
+      <span class="hint" style="flex:none">הקישור לחיילים:</span><code id="viewUrl"></code>
+      <button type="button" id="copyView">העתק</button><a class="linkbtn" href="view.html" target="_blank" style="text-decoration:none">פתח ←</a>
+    </div>
+    <div class="foot"><span class="hint">הכול נשמר אוטומטית.</span><button class="linkbtn" id="out">התנתק</button></div>
   </section>
 </main>
 
@@ -65,15 +117,20 @@ bdi{unicode-bidi:isolate}
 import { sb, whoAmI } from "./js/sb.js?v=20261201f";
 const $ = id => document.getElementById(id);
 const show = id => ["loading","login","home"].forEach(x => $(x).hidden = x !== id);
+const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 
 async function draw() {
   const me = await whoAmI();
   if (!me) { show("login"); return; }
+  const now = new Date(), h = now.getHours();
+  $("hi").textContent = h < 5 ? "לילה טוב" : h < 12 ? "בוקר טוב" : h < 17 ? "צהריים טובים" : h < 21 ? "ערב טוב" : "לילה טוב";
+  $("today").textContent = `יום ${DAYS[now.getDay()]}, ${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()}`;
   $("me").textContent = me.email;
   $("notEditor").hidden = me.editor;
-  $("menu").hidden = !me.editor;
+  $("menu").hidden = !me.editor; $("share").hidden = !me.editor;
+  $("viewUrl").textContent = location.origin + location.pathname.replace(/[^/]*$/, "") + "view.html";
   show("home");
-  // חזרה לדף שממנו נשלחנו לכניסה
+  // back to the page we were sent from
   const from = new URLSearchParams(location.search).get("from");
   if (me.editor && from && /^[a-z0-9-]+\.html$/.test(from)) location.replace(from);
 }
@@ -81,15 +138,16 @@ async function draw() {
 $("send").onclick = async () => {
   const email = $("email").value.trim();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $("loginMsg").innerHTML = '<div class="msg bad">המייל לא נראה תקין.</div>'; return; }
-  $("send").disabled = true;
+  $("send").disabled = true; $("send").textContent = "שולח…";
   const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
-  $("send").disabled = false;
+  $("send").disabled = false; $("send").textContent = "שלח לי קישור כניסה";
   $("loginMsg").innerHTML = error
     ? `<div class="msg bad">השליחה נכשלה: ${error.message}</div>`
-    : '<div class="msg ok">נשלח. פתח/י את המייל ולחץ/י על הקישור. הקישור פותח את האתר מחובר.</div>';
+    : '<div class="msg ok">✓ נשלח. פתח/י את המייל באותו מכשיר ולחץ/י על הקישור.</div>';
 };
 $("email").addEventListener("keydown", e => { if (e.key === "Enter") $("send").click(); });
 $("out").onclick = async () => { await sb.auth.signOut(); show("login"); };
+$("copyView").onclick = async () => { try { await navigator.clipboard.writeText($("viewUrl").textContent); $("copyView").textContent = "הועתק ✓"; setTimeout(() => $("copyView").textContent = "העתק", 2000); } catch { getSelection().selectAllChildren($("viewUrl")); } };
 
 sb.auth.onAuthStateChange(() => draw());
 draw();
