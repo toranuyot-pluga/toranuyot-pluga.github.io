@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script src="./js/display.js?v=20261201c"></script>
 <title>טבלת תורנויות</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
 <style>
@@ -62,7 +63,7 @@ bdi{unicode-bidi:isolate}
 <body>
 <div id="boot">טוען…</div>
 <div class="wrap" id="app" hidden>
-  <h1>טבלת תורנויות</h1>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h1>טבלת תורנויות</h1><button type="button" id="dspBtn" style="font:inherit;font-weight:700;border:1px solid var(--line);background:var(--soft);color:var(--fg);border-radius:99px;padding:5px 12px;min-height:34px;cursor:pointer">⚙ הגדרות</button></div>
   <div class="tabs" id="tables" role="group" aria-label="איזו טבלה"></div>
   <div id="empty" class="hint" hidden>עוד לא פורסמה טבלה.</div>
   <div id="main">
@@ -77,9 +78,20 @@ bdi{unicode-bidi:isolate}
     <p class="hint" id="stamp"></p>
   </div>
 </div>
+<div id="dspWin" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px">
+  <div role="dialog" aria-modal="true" aria-label="הגדרות" style="background:var(--bg);color:var(--fg);border-radius:12px;padding:14px 16px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:6px">
+    <h2>הגדרות</h2><p class="hint" style="margin:0">רק במכשיר הזה.</p><div id="dspHost"></div>
+    <button type="button" id="dspClose" style="font:inherit;font-weight:700;border:1px solid var(--line);background:var(--soft);color:var(--fg);border-radius:8px;padding:8px;min-height:40px;cursor:pointer;margin-top:6px">סגור</button>
+  </div>
+</div>
+<script>
+// "⚙ הגדרות" for soldiers (23.11): dark display, text size and weight, each soldier for themself
+(function(){ const w=document.getElementById("dspWin"), open=()=>{ Display.controls(document.getElementById("dspHost"),{light:"☀ תצוגה בהירה",dark:"☾ תצוגה כהה",heavy:"מודגש מאוד"}); w.hidden=false; }, shut=()=>{ w.hidden=true; };
+  document.getElementById("dspBtn").onclick=open; document.getElementById("dspClose").onclick=shut; w.onclick=e=>{ if(e.target===w) shut(); }; document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!w.hidden) shut(); }); })();
+</script>
 
 <script type="module">
-import { sb } from "./js/sb.js?v=20261201b";
+import { sb } from "./js/sb.js?v=20261201c";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const HOURS = [8, 12, 16, 20, 0, 4], POS = ["ש.ג", "מחפה"], DOW = ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", "ש'"], DAYN = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];

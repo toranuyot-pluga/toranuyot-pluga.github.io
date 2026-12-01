@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script src="./js/display.js?v=20261201c"></script>
 <title>הגדרות – טבלת תורנויות</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
 <style>
@@ -69,6 +70,12 @@ bdi{unicode-bidi:isolate}
   <p class="hint" id="last"></p>
 
   <div class="card">
+    <h2>תצוגה</h2>
+    <p class="hint">בהירה או כהה ("שחור"), גודל ועובי הטקסט. חל על כל המסכים, רק במכשיר הזה, ונשמר מיד (בלי "שמור הגדרות"). לחיילים יש בחירה משלהם בקישור, בכפתור "⚙ הגדרות".</p>
+    <div id="dspHost"></div>
+  </div>
+
+  <div class="card">
     <h2>גיבוי לאקסל</h2>
     <p class="hint">קובץ אחד עם כל מה שחשוב: הטבלאות שפורסמו (שמירות ומטבחים), טבלת הצדק עם החובות וההערות, יומן השינויים בצדק, החיילים, האילוצים והעריכות אחרי פרסום. הקובץ נבנה כאן בדפדפן ויורד למכשיר. כדאי להוריד פעם בחודש, למשל בסגירת לוח.</p>
     <p class="hint">⚠ בקובץ יש הערות שמיועדות לעורכים בלבד. לא לשלוח אותו לחיילים.</p>
@@ -76,8 +83,8 @@ bdi{unicode-bidi:isolate}
   </div>
 </div>
 <script type="module">
-import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261201b";
-import { makeXlsx } from "./js/xlsx.js?v=20261201b";
+import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261201c";
+import { makeXlsx } from "./js/xlsx.js?v=20261201c";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const DAY = 864e5, dt = s => Date.parse(s + "T00:00:00Z"), iso = t => new Date(t).toISOString().slice(0, 10);
@@ -204,6 +211,7 @@ $("bkBtn").onclick = async () => {
   $("bkBtn").disabled = false;
 };
 
+Display.controls($("dspHost"), { light: "☀ בהירה", dark: "☾ שחור", heavy: "שמן" });
 draw();
 </script>
 </body>
