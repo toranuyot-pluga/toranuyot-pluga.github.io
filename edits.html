@@ -48,13 +48,13 @@ ul.log li{border-top:1px solid var(--soft);padding-top:8px}
 ul.log li.rev{opacity:.55}
 /* the table itself, for clicking a duty (24.11) */
 .tw{overflow-x:auto}
-table.grid{font-size:12.5px;table-layout:fixed}
-table.grid th,table.grid td{text-align:center;padding:2px;height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-table.grid td.dt{background:var(--date);color:#fff;font-weight:700} table.grid td.dw{background:var(--day);color:#fff;font-weight:700}
-table.grid tr.sg td.c,table.grid tr.sg td.pos{background:var(--sg)} table.grid tr.mh td.c,table.grid tr.mh td.pos{background:var(--mh)}
-table.grid tr.sg td{border-top:2px solid var(--fg)}
-table.grid td.c{cursor:pointer;font-weight:700} table.grid td.c:hover{outline:2px solid var(--accent);outline-offset:-2px}
-table.grid td.c.no{background:#fff!important;cursor:default}
+table.tgrid{font-size:12.5px;table-layout:fixed}
+table.tgrid th,table.tgrid td{text-align:center;padding:2px;height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+table.tgrid td.dt{background:var(--date);color:#fff;font-weight:700} table.tgrid td.dw{background:var(--day);color:#fff;font-weight:700}
+table.tgrid tr.sg td.c,table.tgrid tr.sg td.pos{background:var(--sg)} table.tgrid tr.mh td.c,table.tgrid tr.mh td.pos{background:var(--mh)}
+table.tgrid tr.sg td{border-top:2px solid var(--fg)}
+table.tgrid td.c{cursor:pointer;font-weight:700} table.tgrid td.c:hover{outline:2px solid var(--accent);outline-offset:-2px}
+table.tgrid td.c.no{background:#fff!important;cursor:default}
 bdi{unicode-bidi:isolate}
 #boot{padding:20px;text-align:center;color:var(--muted)}
 </style>
@@ -377,7 +377,7 @@ function drawTable() {
   if (!pub) return; const ds = []; for (let d = pub.start_date; d <= pub.end_date; d = addDays(d, 1)) ds.push(d);
   if (tview === "g") {
     const G = {}; pub.assign.forEach((a, i) => { if (a.k === "g") ((G[a.date] ||= {})[a.pos] ||= {})[a.h] = i; });
-    $("tOut").innerHTML = `<table class="grid"><colgroup><col style="width:44px"><col style="width:30px"><col style="width:44px"><col><col><col><col><col><col></colgroup>
+    $("tOut").innerHTML = `<table class="tgrid"><colgroup><col style="width:44px"><col style="width:30px"><col style="width:44px"><col><col><col><col><col><col></colgroup>
       <thead><tr><th>תאריך</th><th>יום</th><th></th>${["08–12", "12–16", "16–20", "20–24", "00–04", "04–08"].map(x => `<th><bdi dir="ltr">${x}</bdi></th>`).join("")}</tr></thead><tbody>` +
       ds.map(d => ["ש.ג", "מחפה"].map((p, j) => `<tr class="${j ? "mh" : "sg"}">${j ? "" : `<td class="dt" rowspan="2">${dm(d)}</td><td class="dw" rowspan="2">${DOW[dow(d)]}</td>`}<td class="pos">${p}</td>` +
         [8, 12, 16, 20, 0, 4].map(h => { const i = G[d] && G[d][p] && G[d][p][h]; const a = i != null ? pub.assign[i] : null;
