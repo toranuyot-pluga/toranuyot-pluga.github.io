@@ -55,6 +55,10 @@ table.tgrid tr.sg td.c,table.tgrid tr.sg td.pos{background:var(--sg)} table.tgri
 table.tgrid tr.sg td{border-top:2px solid var(--fg)}
 table.tgrid td.c{cursor:pointer;font-weight:700} table.tgrid td.c:hover{outline:2px solid var(--accent);outline-offset:-2px}
 table.tgrid td.c.no{background:#fff!important;cursor:default}
+@media (max-width:640px){ /* phone (1.12): full names, sideways scroll, date and day stay in place */
+  table.tgrid{min-width:600px}
+  table.tgrid td.dt{position:sticky;right:0;z-index:1} table.tgrid td.dw{position:sticky;right:44px;z-index:1}
+}
 bdi{unicode-bidi:isolate}
 #boot{padding:20px;text-align:center;color:var(--muted)}
 </style>

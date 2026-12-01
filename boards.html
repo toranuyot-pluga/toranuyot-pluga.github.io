@@ -59,6 +59,12 @@ td.c.ng input.empty{background:#fff4e0;border-color:#e08a00}
 td.c button:hover{outline:2px solid var(--accent);outline-offset:-2px}
 td.cp button{font-size:11px}
 col.d{width:52px} col.w{width:34px} col.p{width:52px} col.cp{width:58px}
+/* phone (1.12): the guard tables get room for a name in every cell and scroll sideways; date and day stay in place */
+@media (max-width:640px){
+  .tw table:not(.kt){min-width:620px}
+  .tw td.dt{position:sticky;right:0;z-index:1} .tw td.dw{position:sticky;right:52px;z-index:1}
+  td.c.ng input{height:30px;font-size:13px}
+}
 .kt td{height:38px}
 .kt td.pos{background:var(--kt)}
 .step{display:inline-flex;align-items:center;gap:6px}
