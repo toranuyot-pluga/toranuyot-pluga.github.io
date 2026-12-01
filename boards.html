@@ -263,9 +263,10 @@ function openBoard(id, fresh) {
   tab = fresh ? "u" : (L.step || "u");
   draw(); if (fresh) save();
 }
+function setTotals() { const c = counts(cur.layout); $("totals").textContent = `${days(cur.start_date, cur.end_date).length} ימים · ${c.g} שמירות של הפלוגה · ${c.n} נגד קשר · ${c.k} מטבחים`; }
 function draw() {
   const L = cur.layout, ds = days(cur.start_date, cur.end_date), c = counts(L);
-  $("totals").textContent = `${ds.length} ימים · ${c.g} שמירות של הפלוגה · ${c.n} נגד קשר · ${c.k} מטבחים`;
+  setTotals();
   document.querySelectorAll(".stepbtn").forEach(t => t.setAttribute("aria-current", t.dataset.t === tab ? "step" : "false"));
   for (const [k, id] of Object.entries({ u: "uPane", x: "xPane", c: "cPane", w: "wPane", v: "vPane", s: "sPane" })) $(id).hidden = tab !== k;
   $("gPane").hidden = $("kPane").hidden = tab !== "v";
@@ -461,7 +462,7 @@ function drawRead() {
   $("rbOut").innerHTML = `${R.warn.map(w => `<div class="msg bad">${esc(w)}</div>`).join("")}
     ${R.g ? `<p>לוח שמירות: זוהו <b>${nG}</b> תאי "קשר" (ורוד), ${dm(ds[0])}–${dm(ds[ds.length - 1])}.</p>` : ""}
     ${R.green.length || R.amb.length ? `<p>${R.green.length ? `${R.green.length} תאים ירוקים ("נגד")` : ""}${R.green.length && R.amb.length ? " ו-" : ""}${R.amb.length ? `${R.amb.length} תאים לא ברורים` : ""}: מחליטים עליהם בשלב 2 (חריגות).</p>` : ""}
-    ${R.k ? `<p>לוח מטבחים: זוהו <b>${nK}</b> מטבחים. שישי ושבת שיש בשניהם מטבח מאוחדים למטבח אחד.</p>` : ""}
+    ${R.k ? `<p>לוח מטבחים: זוהו <b>${nK}</b> מטבחים. מה עושים בכל סופ"ש (מטבח אחד או פיצול) מחליטים בשלב 4.</p>` : ""}
     ${R.g || R.k ? `<p class="hint">"החל" מחליף את מה שמסומן כרגע בלוח${R.g && R.k ? "ות" : R.g ? " השמירות" : " המטבחים"}. אחר כך כדאי להשוות לקובץ בעין, ואפשר לתקן כל תא בלחיצה.</p>
       <div class="row"><button id="rbApply">החל על הלוח</button><button class="ghost" id="rbNo">ביטול</button></div>` : ""}`;
   if ($("rbNo")) $("rbNo").onclick = () => { READ = null; $("rbFile").value = ""; drawRead(); };
@@ -515,7 +516,9 @@ async function drawMonth() {
     <p class="hint">כל מה שהמנוע ייקח בחשבון בטווח הלוח. חופשות, בקשות ותורנויות שנקבעו מראש מגיעות מ"אילוצי חיילים", והשאר מ"נתוני חיילים". שינוי קבוע (למשל מעבר סבב) עושים בנתוני החיילים.</p>
     ${rows.length ? `<ul class="mon">${rows.map(r => { const g = TAG[r.t]; return `<li><span><b>${esc(r.n)}</b> <span class="mtag" style="background:${g[1]};color:${g[2]}">${esc(r.lab || g[0])}</span> ${r.txt}${r.note ? ` · <span class="hint">${esc(r.note)}</span>` : ""}</span>
       ${r.id ? `<button class="link" data-mrm="${r.id}" style="color:var(--bad)">הסר</button>` : `<a class="link" href="soldiers.html">ערוך בנתוני חיילים</a>`}</li>`; }).join("")}</ul>` : '<p class="hint">אין אילוצים בטווח הזה.</p>'}
-    <div class="row"><a href="constraints.html" class="link" style="font-weight:700">+ הוסף אילוץ</a><span id="monMsg"></span></div>`;
+    <div class="row"><a href="constraints.html" class="link" style="font-weight:700">+ הוסף אילוץ</a><span id="monMsg"></span></div><div id="pinMsg"></div>`;
+  pinProblems().then(P => { if (!$("pinMsg")) return; $("pinMsg").innerHTML = (P.block.length ? `<div class="msg bad">🚨 תורנויות שנקבעו מראש ולא אפשריות פיזית (חוסם את השיבוץ):<br>${P.block.join("<br>")}</div>` : "")
+    + (P.warn.length ? `<div class="msg warn">⚠ ${P.warn.join("<br>⚠ ")}</div>` : ""); });
   box.querySelectorAll("[data-mrm]").forEach(b => b.onclick = async () => {
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "בטוח? לחץ שוב"; return; }
     b.disabled = true; const { error } = await sb.from("constraints").delete().eq("id", b.dataset.mrm);
@@ -569,12 +572,12 @@ function drawEx() {
       <ul class="mon">${X.map((x, i) => `<li><span>${CROPS[cellKey(x)] ? `<img src="${CROPS[cellKey(x)]}" alt="" style="max-width:160px;vertical-align:middle;border-radius:4px;margin-inline-end:8px">` : ""}${exTxt(x)} · <span class="hint">${x.of === "green" ? "ירוק חלקי" : "ורוד חלקי"}</span></span>
         <span class="row"><button class="${x.dec === "ours" ? "" : "ghost"}" data-xd="${i}" data-v="ours">זו תורנות שלנו</button><button class="${x.dec === "ignore" ? "" : "ghost"}" data-xd="${i}" data-v="ignore">להתעלם</button></span></li>`).join("")}</ul>` : ""}`;
   $("xBody").querySelectorAll("[data-gi]").forEach(c => c.onchange = () => { const g = G[+c.dataset.gi], n = ((L.n[g.d] ||= {})[g.pos] ||= []);
-    if (c.checked && !n.includes(g.h)) n.push(g.h); if (!c.checked && n.includes(g.h)) n.splice(n.indexOf(g.h), 1); tidy(); save(); drawEx(); });
+    if (c.checked && !n.includes(g.h)) n.push(g.h); if (!c.checked && n.includes(g.h)) n.splice(n.indexOf(g.h), 1); tidy(); save(); setTotals(); drawEx(); });
   $("xBody").querySelectorAll("[data-xd]").forEach(b => b.onclick = () => { const x = X[+b.dataset.xd], v = b.dataset.v; if (x.dec === v) return;
     // "ours" adds the duty, "ignore" takes it out again
     if (x.k === "g") { const q = ((L.g[x.d] ||= {})[x.pos] ||= []); if (v === "ours" && !q.includes(x.h)) q.push(x.h); if (v === "ignore" && q.includes(x.h)) q.splice(q.indexOf(x.h), 1); }
     else { L.k[x.d] = Math.max(0, (L.k[x.d] || 0) + (v === "ours" ? 1 : x.dec === "ours" ? -1 : 0)); if (!L.k[x.d]) delete L.k[x.d]; }
-    x.dec = v; tidy(); save(); drawEx(); });
+    x.dec = v; tidy(); save(); setTotals(); drawEx(); });
 }
 
 // step 4: Friday–Saturday kitchens (4.3): one kitchen for the weekend, or split between two soldiers; unequal counts ask (22.11: not blocking)
@@ -590,7 +593,7 @@ function setWeekend(fri, dec) {
   const L = cur.layout, w = L.kw[fri], sat = addDays(fri, 1); w.dec = dec;
   if (dec === "one") { if (!L.fs.includes(fri)) L.fs.push(fri); L.k[fri] = Math.max(w.f, w.s); delete L.k[sat]; }
   else { L.fs = L.fs.filter(x => x !== fri); if (w.f) L.k[fri] = w.f; else delete L.k[fri]; if (w.s) L.k[sat] = w.s; else delete L.k[sat]; }
-  save(); drawWk();
+  save(); setTotals(); drawWk();
 }
 function drawWk() {
   const W = weekends();
