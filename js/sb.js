@@ -1,3 +1,4 @@
+// ⚠ Pages import the shared files with a version (?v=…). After changing a file in js/, bump the version in every page, so no page mixes a new screen with an old cached file.
 // חיבור ל-Supabase. המפתח כאן הוא המפתח הציבורי (publishable): מותר שיופיע בקוד,
 // וההגנה על הנתונים היא בהרשאות (RLS) בצד של Supabase. אין כאן מפתחות סודיים.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";

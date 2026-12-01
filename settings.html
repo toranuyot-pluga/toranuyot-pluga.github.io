@@ -76,8 +76,8 @@ bdi{unicode-bidi:isolate}
   </div>
 </div>
 <script type="module">
-import { sb, requireEditor, getSettings } from "./js/sb.js";
-import { makeXlsx } from "./js/xlsx.js";
+import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261201b";
+import { makeXlsx } from "./js/xlsx.js?v=20261201b";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const DAY = 864e5, dt = s => Date.parse(s + "T00:00:00Z"), iso = t => new Date(t).toISOString().slice(0, 10);

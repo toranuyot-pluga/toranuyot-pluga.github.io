@@ -170,8 +170,8 @@ bdi{unicode-bidi:isolate}
 </div>
 
 <script type="module">
-import { sb, requireEditor, getSettings } from "./js/sb.js";
-import { readBoard, toLayout } from "./js/readboard.js";
+import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261201b";
+import { readBoard, toLayout } from "./js/readboard.js?v=20261201b";
 const $ = id => document.getElementById(id);
 const HOURS = [8, 12, 16, 20, 0, 4], POS = ["ש.ג", "מחפה"], DOW = ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", "ש'"];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

@@ -163,7 +163,7 @@ bdi{unicode-bidi:isolate}
 <datalist id="hours"><option value="08:00"><option value="12:00"><option value="16:00"><option value="20:00"><option value="00:00"><option value="04:00"></datalist>
 
 <script type="module">
-import { sb, requireEditor, getSettings } from "./js/sb.js";
+import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261201b";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const status = (cls, t) => { $("sync").className = "sync " + cls; $("sync").textContent = t; };

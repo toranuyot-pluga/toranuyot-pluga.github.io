@@ -407,7 +407,7 @@ window.__soldiersMain=(function(){
 </script>
 <script type="module">
 // טעינה ושמירה מול Supabase. כל שינוי במסך נשמר אוטומטית (בלי כפתור נוסף), ורק השורות שהשתנו נשלחות.
-import { sb, requireEditor } from "./js/sb.js";
+import { sb, requireEditor } from "./js/sb.js?v=20261201b";
 const sync = document.getElementById("sync");
 const status = (cls, t) => { sync.className = "sync " + cls; sync.textContent = t; };
 const me = await requireEditor();

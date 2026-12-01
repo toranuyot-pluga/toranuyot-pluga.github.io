@@ -83,7 +83,7 @@ bdi{unicode-bidi:isolate}
 <div id="host"></div>
 
 <script type="module">
-import { sb, requireEditor } from "./js/sb.js";
+import { sb, requireEditor } from "./js/sb.js?v=20261201b";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const status = (cls, t) => { $("sync").className = "sync " + cls; $("sync").textContent = t; };
