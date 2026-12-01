@@ -129,7 +129,38 @@ function drawMine() {
   $("mine").innerHTML = `<div class="card"><h2>התורנויות של ${esc(who)}: ${g.length} שמירות${g.length ? ` (${["ש.ג", "מחפה"].map(p => `${p} ${g.filter(x => x.pos === p).length}`).join(", ")})` : ""} · ${k.length} מטבחים</h2>
     ${L.length ? `<ul>${L.filter(d => d.t >= nowT).map(li).join("")}</ul>${past.length ? `<button class="link" id="pastBtn">הצג ${past.length} תורנויות שכבר עברו</button><ul id="pastList" hidden>${past.map(li).join("")}</ul>` : ""}` : '<p class="hint">אין תורנויות בטבלה הזו.</p>'}</div>`;
   const pb = $("pastBtn"); if (pb) pb.onclick = () => { $("pastList").hidden = !$("pastList").hidden; };
+  const up = L.filter(d => d.t >= nowT);
+  if (up.length) { $("mine").querySelector(".card").insertAdjacentHTML("beforeend", `<div style="margin-top:10px"><button id="calBtn" style="font:inherit;font-weight:700;border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer;border:1px solid var(--accent,#4a86e8);background:var(--accent,#4a86e8);color:#fff">📅 הוסף ליומן (${up.length})</button></div><p class="hint">התורנויות שעוד לא עברו, עם תזכורת. אם הטבלה משתנה, היומן לא מתעדכן לבד: מוסיפים שוב.</p>`);
+    $("calBtn").onclick = () => addToCalendar(up); }
   $("mine").querySelectorAll("li[data-go]").forEach(li => li.onclick = () => goTo(li.dataset.go));
+}
+// "add to calendar" (1.12): a calendar file (.ics) with this soldier's duties that have not passed yet.
+// Times are local (Israel), a guard has a reminder an hour before, a kitchen is an all-day event with a reminder the evening before.
+const icsDate = s => s.replace(/-/g, ""), icsT = (day, h) => `${icsDate(day)}T${hh(h)}0000`;
+function fold(line) {                       // lines of at most 75 bytes, never cutting a Hebrew letter in half
+  const out = []; let cur = "", n = 0;
+  for (const ch of line) { const b = new TextEncoder().encode(ch).length; if (n + b > 73) { out.push(cur); cur = " "; n = 1; } cur += ch; n += b; }
+  out.push(cur); return out.join("\r\n");
+}
+const icsText = s => String(s).replace(/[\\;,]/g, m => "\\" + m).replace(/\n/g, "\\n");
+function calendar(L) {
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z", ev = [];
+  const code = [...who].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+  for (const d of L) {
+    const uid = `${cur.board_id}-${d.k}-${d.date}-${d.pos === "מחפה" ? "mh" : d.pos ? "sg" : ""}-${d.h ?? ""}-${code}@toranuyot-pluga.github.io`;
+    if (d.k === "g") { const end = d.h + 4 >= 24 ? icsT(addDays(d.day, 1), d.h + 4 - 24) : icsT(d.day, d.h + 4);
+      ev.push(["BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${stamp}`, `DTSTART:${icsT(d.day, d.h)}`, `DTEND:${end}`, `SUMMARY:${icsText("שמירה " + d.pos)}`,
+        `DESCRIPTION:${icsText(`${cur.title} · ${who}`)}`, "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT1H", `DESCRIPTION:${icsText("שמירה " + d.pos + " בעוד שעה")}`, "END:VALARM", "END:VEVENT"]); }
+    else { const last = d.d2 && d.d2 !== d.date ? d.d2 : d.date;
+      ev.push(["BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${icsDate(d.date)}`, `DTEND;VALUE=DATE:${icsDate(addDays(last, 1))}`,
+        `SUMMARY:${icsText(last !== d.date ? "תורנות מטבח (שישי–שבת)" : "תורנות מטבח")}`, `DESCRIPTION:${icsText(`${cur.title} · ${who}`)}`, "TRANSP:TRANSPARENT",
+        "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT3H", `DESCRIPTION:${icsText("מחר תורנות מטבח")}`, "END:VALARM", "END:VEVENT"]); }
+  }
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//toranuyot-pluga//duty roster//HE", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${icsText("תורנויות")}`, ...ev.flat(), "END:VCALENDAR"].map(fold).join("\r\n") + "\r\n";
+}
+function addToCalendar(L) {
+  const blob = new Blob([calendar(L)], { type: "text/calendar;charset=utf-8" }), a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `תורנויות ${who}.ics`; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 }
 function goTo(key) {
   const [k] = key.split("|"); view = k === "k" ? "k" : "g"; drawView();
