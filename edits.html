@@ -87,6 +87,12 @@ bdi{unicode-bidi:isolate}
         <label>חייל נעדר<input id="aWho" list="names" autocomplete="off" placeholder="הקלד או בחר"></label>
         <label>סיבה<input id="aWhy" list="whys" autocomplete="off" value="גימלים"></label>
       </div>
+      <!-- gimelim (27.11): the exit and the number of days; the return is computed (the day after the last gimel, at 12:00; distance-excluded 15:00) -->
+      <div id="gimBox" class="grid">
+        <label>יציאה מהבסיס, תאריך<input id="gD" placeholder="למשל 23.11"></label><label>בשעה<input id="gT" value="12:00"></label>
+        <label>מספר ימי גימלים<input id="gN" inputmode="numeric" placeholder="למשל 2"></label>
+      </div>
+      <p class="hint" id="gOut"></p>
       <div class="grid">
         <label>מתאריך<input id="aD1" placeholder="למשל 25.11"></label><label>משעה<input id="aH1" value="00:00"></label>
         <label>עד תאריך<input id="aD2" placeholder="ריק = אותו יום"></label><label>עד שעה<input id="aH2" value="23:59"></label>
@@ -292,6 +298,17 @@ function oneMove(a, assign, absent) {
 }
 
 // ---- absence: two alternatives, chosen one slot after another so the second already sees the first (no chains, 21.11) ----
+// gimelim: start the day after leaving; back the day after the last one, at the vacation return hour (12:00, distance-excluded 15:00)
+function gimel() {
+  const on = /גימל/.test($("aWhy").value); $("gimBox").hidden = !on; $("gOut").hidden = !on; if (!on) return;
+  const d = parseDate($("gD").value), n = +$("gN").value, t = parseHM($("gT").value), x = byName($("aWho").value.trim());
+  if (!d || !(n >= 1 && n <= 30) || t == null) { $("gOut").textContent = "מזינים יציאה ומספר ימים, והמערכת מחשבת את החזרה ומסמנת את הטווח."; return; }
+  const back = addDays(d, n + 1), bt = x && x.harig ? SET.vac.backHarig : SET.vac.back, g1 = addDays(d, 1), g2 = addDays(d, n);
+  $("aD1").value = dm(d); $("aH1").value = `${hh(Math.floor(t))}:${hh(Math.round((t % 1) * 60))}`; $("aD2").value = dm(back); $("aH2").value = bt;
+  $("gOut").innerHTML = `גימלים ${n === 1 ? `ב-${DAYN[dow(g1)]} ${dm(g1)}` : `${DAYN[dow(g1)]} ${dm(g1)} עד ${DAYN[dow(g2)]} ${dm(g2)}`}. <b>${x && x.g === "f" ? "חוזרת" : x ? "חוזר" : "חזרה"}: ${DAYN[dow(back)]} ${dm(back)} ב-${bt}</b>${x && x.harig ? " (מוחרג)" : x ? "" : " (מוחרג: " + SET.vac.backHarig + ")"}. הטווח למטה מולא לבד, ואפשר לשנות.`;
+}
+["aWhy", "gD", "gT", "gN", "aWho"].forEach(id => $(id).addEventListener("input", gimel));
+gimel();
 $("aFind").onclick = () => {
   const out = $("aOut"), x = byName($("aWho").value.trim()); if (!x) { out.innerHTML = '<div class="msg bad">צריך לבחור חייל מהרשימה.</div>'; return; }
   const r = range($("aD1").value, $("aH1").value, $("aD2").value, $("aH2").value); if (!r) { out.innerHTML = '<div class="msg bad">הטווח לא ברור. אפשר להקליד למשל 25.11 ו-00:00 עד 26.11 ו-23:59.</div>'; return; }
