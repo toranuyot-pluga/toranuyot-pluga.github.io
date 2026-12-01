@@ -184,7 +184,8 @@ const slotTxt = a => a.k === "g" ? `${a.pos} ${DAYN[dow(a.date)]} ${dm(a.date)} 
 const plain = a => slotTxt(a).replace(/<[^>]+>/g, "");
 const sameSlot = (a, b) => a.k === b.k && (a.k === "g" ? a.date === b.date && a.pos === b.pos && a.h === b.h : a.d1 === b.d1);
 const TYPE = { g: "שמירות", k: "מטבחים" }, ONE = { g: "שמירה", k: "מטבח" };
-const lo = x => x && x.g === "f" ? "לה" : "לו";                         // gender-aware wording (19.11: male/female is in the soldiers screen)
+const lo = x => x && x.g === "f" ? "לה" : "לו";
+const fm = n => (SOL.find(x => x.n === n) || {}).g === "f";                         // gender-aware wording (19.11: male/female is in the soldiers screen)
 const newId = () => crypto.randomUUID();
 
 // closing rounds (7.0) — same as engine/fromdb.js, with a temporary change of round from the soldiers screen
@@ -302,7 +303,7 @@ $("aFind").onclick = () => {
   const alt = { op: build(opCmp), fair: build(fairCmp) };
   const cell = (q, k, i) => `<select data-k="${k}" data-i="${i}">${q.R.map(r => `<option value="${esc(r.x.n)}"${r.x.n === q.pick ? " selected" : ""}>${esc(r.x.n)}${r.w ? " ⚠" : ""}</option>`).join("")}<option value="">— להשאיר בלי שיבוץ —</option></select>
     <div class="why" id="w${k}${i}">${q.pick ? explain(q.R.find(r => r.x.n === q.pick)) : "אין אף חייל פנוי"}</div>
-    ${q.mv ? `<div class="msg warn" style="font-weight:600">הזזה אחת אפשרית (דורשת אישור, 25.11): ${esc(q.mv.y)} עובר/ת מ${plain(q.mv.b)} לכאן, ו${esc(q.mv.z)} לוקח/ת את ${plain(q.mv.b)}.<br><label class="chk"><input type="checkbox" data-mv="${k}${i}">השתמש בהזזה</label></div>` : ""}`;
+    ${q.mv ? `<div class="msg warn" style="font-weight:600">הזזה אחת אפשרית (דורשת אישור, 25.11): ${esc(q.mv.y)} ${fm(q.mv.y) ? "עוברת" : "עובר"} מ${plain(q.mv.b)} לכאן, ו${esc(q.mv.z)} ${fm(q.mv.z) ? "לוקחת" : "לוקח"} את ${plain(q.mv.b)}.<br><label class="chk"><input type="checkbox" data-mv="${k}${i}">השתמש בהזזה</label></div>` : ""}`;
   out.innerHTML = `<p class="hint">${op ? "היעדרות מבצעית: עולה מי שפנוי. החוב נוצר כרגיל, וביטולו ידני (21.11)." : "שתי חלופות, תמיד (27.11). אפשר לשנות כל מחליף."}</p>
     <table><thead><tr><th>תורנות של ${esc(x.n)}</th><th><label class="chk" style="color:#fff"><input type="radio" name="alt" value="op"${op ? " checked" : ""}>חלופה 1: מבצעית</label></th><th><label class="chk" style="color:#fff"><input type="radio" name="alt" value="fair"${op ? "" : " checked"}>חלופה 2: הוגנת</label></th></tr></thead>
     <tbody>${hit.map((a, i) => `<tr><td>${slotTxt(a)}${alt.op[i].pick && alt.op[i].pick === alt.fair[i].pick ? '<br><span class="same">זהה בשתי החלופות</span>' : ""}</td><td>${cell(alt.op[i], "op", i)}</td><td>${cell(alt.fair[i], "fair", i)}</td></tr>`).join("")}</tbody></table>
@@ -422,7 +423,7 @@ function preview(ed) {
   $("preview").innerHTML = `<div class="card"><h2>לפני ← אחרי</h2>
     <table><thead><tr><th>תורנות</th><th>שינוי</th></tr></thead><tbody>${ed.changes.map(c => `<tr><td>${slotTxt(c.slot)}${c.add ? " <b>(נוספה)</b>" : ""}</td><td>${c.add ? "" : `<s>${esc(c.from || "ריק")}</s> ← `}${c.fair === "cancel_mh" ? "<b>בוטל</b>" : `<span class="new">${esc(c.to || "ריק")}</span>`}</td></tr>`).join("")}</tbody></table>
     <h2>טבלת הצדק</h2>${Object.keys(fx).length ? `<ul class="hint" style="margin:0">${Object.entries(fx).map(([n, v]) => `<li><b>${esc(n)}</b>: ${["g", "k"].filter(t => v[t]).map(t => `${TYPE[t]} ${v[t] > 0 ? "+" : ""}${v[t]}`).join(", ")}${v.mh ? ` מחפה בוטל +${v.mh}` : ""}</li>`).join("")}</ul>` : '<p class="hint">בלי שינוי.</p>'}
-    ${ed.changes.some(c => c.fair === "debt" && c.to) ? `<p class="hint">ייפתח חוב: ${ed.changes.filter(c => c.fair === "debt" && c.to).map(c => `${esc(c.debtor || c.from)} חייב/ת ${ONE[c.slot.k]} ל${esc(c.to)}`).join(", ")}.</p>` : ""}
+    ${ed.changes.some(c => c.fair === "debt" && c.to) ? `<p class="hint">ייפתח חוב: ${ed.changes.filter(c => c.fair === "debt" && c.to).map(c => `${esc(c.debtor || c.from)} ${fm(c.debtor || c.from) ? "חייבת" : "חייב"} ${ONE[c.slot.k]} ל${esc(c.to)}`).join(", ")}.</p>` : ""}
     ${blocks.length ? `<div class="msg bad">🚨 לא אפשרי פיזית (חוסם): ${blocks.join("; ")}</div>` : ""}${warns.length ? `<div class="msg warn">⚠ ${warns.join("<br>⚠ ")}</div>` : ""}
     <div class="row"><button id="pGo"${blocks.length ? " disabled" : ""}>אשר ופרסם</button><button class="ghost" id="pNo">חזרה בלי לאשר</button></div><div id="pMsg"></div></div>`;
   $("pNo").onclick = () => { $("preview").innerHTML = ""; };
