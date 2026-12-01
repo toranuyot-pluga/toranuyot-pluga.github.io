@@ -27,6 +27,7 @@ html.dark .msg.warn,html.dark .tag,html.dark [style*="#fff1cc"],html.dark [style
 html.dark [style*="#f8fafc"],html.dark [style*="background:#fff;"],html.dark [style*="#fffef7"]{background:#1a2226!important;color:var(--fg)!important}
 html.dark .card{background:transparent}
 html.dark td.c.no{background:#1a2226!important}
+html.dark .sync.ok{background:#183223;color:#b4f5c6} html.dark .sync.bad{background:#3d1d1f;color:#ffc2c2} html.dark .sync.busy{background:#1f292e;color:#ccd6db}
 html.dark td.c button.q,html.dark td.c button.n,html.dark .sw{color:#fff!important}
 html.dark td.c.ng input{background:#12181b;color:#eef2f4;border-color:#6b8f6b}
 html.dark td.c.ng input.empty{background:#3a2c14;border-color:#d9a440}
