@@ -115,6 +115,7 @@ bdi{unicode-bidi:isolate}
         <div class="card" id="potBox" style="background:#f8fafc"></div>
         <div class="row"><button id="runBtn">הפעל שיבוץ</button><span id="runMsg"></span></div>
       </div>
+      <div id="ngBox" class="card"></div>
       <div id="runsList" class="card"></div>
       <div id="runView"></div>
     </div>
@@ -326,9 +327,32 @@ async function drawPot() {
   $("potOk").onclick = () => { L.pot = { ...read(), ok: true }; save(); drawPot(); drawRuns(); };
   return ok;
 }
+// ---- נגד קשר: always filled by the editor, who gets the names from outside; not in the engine or the fairness table (4.2) ----
+const ngKey = (d, p, h) => `${d}|${p}|${h}`;
+function ngSlots() { const N = cur.layout.n || {}, o = []; for (const d of Object.keys(N).sort()) for (const p of Object.keys(N[d])) for (const h of N[d][p]) o.push({ d, p, h }); return o; }
+function drawNg() {
+  const S = ngSlots(), names = cur.layout.nn ||= {};
+  if (!S.length) { $("ngBox").innerHTML = '<h2>נגד קשר</h2><p class="hint">אין משבצות "נגד קשר" בלוח הזה.</p>'; return; }
+  const miss = S.filter(s => !(names[ngKey(s.d, s.p, s.h)] || "").trim()).length;
+  $("ngBox").innerHTML = `<h2>נגד קשר · שמות</h2><p class="hint">משובץ תמיד ידנית: מקבלים את השמות מבחוץ ומזינים כאן. לא חלק מהמנוע ומטבלת הצדק (4.2). אפשר להקליד כל שם.</p>
+    ${miss ? `<div class="msg bad">⚠ חסר שם ב-${miss} משבצות. אפשר לפרסם, אבל זה יוצג כאזהרה בולטת (22.11).</div>` : '<div class="msg" style="background:#e0f2e3;color:#14532d">✓ לכל המשבצות יש שם.</div>'}
+    <div class="grid">${S.map(s => `<label>${s.p} ${DOW[dow(s.d)]} ${dm(s.d)} <bdi dir="ltr">${String(s.h).padStart(2, "0")}:00</bdi><input data-ng="${ngKey(s.d, s.p, s.h)}" list="ngNames" value="${esc(names[ngKey(s.d, s.p, s.h)] || "")}" autocomplete="off"></label>`).join("")}</div>
+    <datalist id="ngNames">${(SOLS || []).map(x => `<option value="${esc(x.n)}">`).join("")}</datalist>
+    <div class="row"><button class="ghost" id="ngPub">עדכן את השמות גם בטבלה שכבר פורסמה</button><span id="ngMsg"></span></div>`;
+  $("ngBox").querySelectorAll("[data-ng]").forEach(i => i.oninput = () => { const v = i.value.trim(); if (v) names[i.dataset.ng] = v; else delete names[i.dataset.ng]; save(); });
+  $("ngBox").querySelectorAll("[data-ng]").forEach(i => i.onchange = () => drawNg());
+  $("ngPub").onclick = async () => {
+    await flush(); const { data: p } = await sb.from("published_latest").select("*").eq("board_id", cur.id).maybeSingle();
+    if (!p) { $("ngMsg").innerHTML = '<span class="hint">הלוח הזה עוד לא פורסם. השמות ייכנסו בפרסום.</span>'; return; }
+    const { error } = await sb.from("publications").insert({ board_id: p.board_id, title: p.title, start_date: p.start_date, end_date: p.end_date, assign: p.assign, nogad: ngPayload(), fairness: p.fairness });
+    $("ngMsg").innerHTML = error ? `<span class="msg bad">${esc(error.message)}</span>` : '<span class="msg" style="background:#e0f2e3;color:#14532d">עודכן בקישור ✓</span>';
+  };
+}
+// what the link gets: the slots, and the names next to them
+const ngPayload = () => Object.assign({}, cur.layout.n || {}, { _names: cur.layout.nn || {} });
 async function drawRuns() {
   if (!cur) return;
-  const potOk = await drawPot();
+  const potOk = await drawPot(); drawNg();
   const { data, error } = await sb.from("runs").select("id,status,params,requested_by,created_at,started_at,finished_at,error,result").eq("board_id", cur.id).order("created_at", { ascending: false }).limit(10);
   if (error) { $("runsList").innerHTML = `<div class="msg bad">שגיאה בטעינת הריצות: ${esc(error.message)}</div>`; return; }
   runs = data;
@@ -394,7 +418,7 @@ async function publish(r) {
   if (sol.error || f.error || ev.error) { box.innerHTML = `<div class="msg bad">${esc((sol.error || f.error || ev.error).message)}</div>`; return; }
   const S = Object.fromEntries(sol.data.map(x => [x.id, x.data]));
   const big = f.data.filter(x => S[x.soldier_id] && !S[x.soldier_id].off && (Math.abs(x.bal_g) >= 4 || Math.abs(x.bal_k) >= 4) && !x.big_ok).map(x => S[x.soldier_id].n);
-  const warn = [];
+  const warn = [], ngMiss = ngSlots().filter(s => !((cur.layout.nn || {})[ngKey(s.d, s.p, s.h)] || "").trim());
   if (R.checks.hard) warn.push(`🚨 ${R.checks.hard} בעיות קשיחות (משבצת שאי אפשר לשבץ בה את החייל)`);
   if (R.checks.rank2) warn.push(`⚠ ${R.checks.rank2} שיבוצים ב"רק אם אין ברירה"`);
   const unassigned = R.assign.filter(a => !a.who).length; if (unassigned) warn.push(`🚨 ${unassigned} משבצות בלי שם`);
@@ -404,6 +428,7 @@ async function publish(r) {
     box.innerHTML = `<div class="msg bad">אי אפשר לפרסם: יתרה של 4 ומעלה שלא אושרה (2.4): ${big.map(esc).join(", ")}. אשר במסך "טבלת צדק" ונסה שוב.</div>`; return;
   }
   box.innerHTML = `<div class="card" style="margin-top:8px"><h2>פרסום לחיילים</h2>
+    ${ngMiss.length ? `<div class="msg" style="background:#ffe0b2;color:#7a3e00;font-size:1.05rem">⚠ נגד קשר ריק ב-${ngMiss.length} משבצות: ${ngMiss.map(s => `${dm(s.d)} ${s.p} ${String(s.h).padStart(2, "0")}:00`).join(", ")}. אפשר להשלים בתיבה "נגד קשר · שמות" למעלה.</div>` : ""}
     <p>החיילים יראו את הטבלה הזו בקישור הקבוע: <bdi dir="ltr"><b>toranuyot-pluga.github.io/view.html</b></bdi>. מי שהדף פתוח אצלו יקבל את העדכון לבד.</p>
     ${warn.length ? `<div class="msg bad">${warn.join("<br>")}<br>אפשר לפרסם גם עם אזהרות (22.11).</div>` : '<div class="msg" style="background:#e0f2e3;color:#14532d">✓ אין אזהרות.</div>'}
     <p class="hint">גם טבלת הצדק תתפרסם, כמו שהיא עכשיו: ציונים וחובות, בלי ההערות החופשיות.</p>
@@ -415,7 +440,7 @@ async function publish(r) {
         g: x.bal_g, k: x.bal_k, under_g: x.under_g, under_k: x.under_k, cancelled_mh: x.cancelled_mh, extra_k: x.extra_k })),
       debts: ev.data.map(e => ({ from: (S[e.soldier_id] || {}).n || e.who, to: (S[e.other_id] || {}).n || e.other_who, type: e.type, amount: e.amount })) };
     const { error } = await sb.from("publications").insert({ board_id: cur.id, title: cur.title, start_date: cur.start_date, end_date: cur.end_date,
-      assign: R.assign, nogad: cur.layout.n || {}, fairness, run_id: r.id });
+      assign: R.assign, nogad: ngPayload(), fairness, run_id: r.id });
     if (error) { $("pubMsg").innerHTML = `<div class="msg bad">לא פורסם: ${esc(error.message)}</div>`; $("pubYes").disabled = false; return; }
     const link = location.origin + location.pathname.replace(/[^/]*$/, "") + "view.html";
     const msg = `טבלת התורנויות ${cur.title} פורסמה 👇\n${link}`;

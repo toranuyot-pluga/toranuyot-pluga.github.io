@@ -145,7 +145,8 @@ function drawView() {
       <thead><tr><th>תאריך</th><th>יום</th><th></th>${["08–12", "12–16", "16–20", "20–24", "00–04", "04–08"].map(x => `<th><bdi dir="ltr">${x}</bdi></th>`).join("")}</tr></thead><tbody>` +
       days(p.start_date, p.end_date).map(d => POS.map((ps, j) => `<tr class="${j ? "mh" : "sg"}">${j ? "" : `<td class="dt" rowspan="2">${dm(d)}</td><td class="dw${[4, 5, 6].includes(dow(d)) ? " we" : ""}" rowspan="2">${DOW[dow(d)]}</td>`}<td class="pos">${ps}</td>` +
         HOURS.map(h => { const w = G[d] && G[d][ps] && G[d][ps][h], ng = p.nogad[d] && p.nogad[d][ps] && p.nogad[d][ps].includes(h);
-          return `<td class="c${w ? "" : ng ? " ng" : " no"}${w && w === who ? " hit" : ""}" data-key="g|${d}|${ps}|${h}">${w ? esc(w) : X[d] && X[d][ps] && X[d][ps][h] ? "<span style=\"color:#5d6970;font-weight:400\">בוטל</span>" : ng ? "נגד" : ""}</td>`; }).join("") + "</tr>").join("")).join("") + "</tbody></table></div>";
+          const nn = ng && (p.nogad._names || {})[`${d}|${ps}|${h}`];
+          return `<td class="c${w ? "" : ng ? " ng" : " no"}${(w && w === who) || (nn && nn === who) ? " hit" : ""}" data-key="g|${d}|${ps}|${h}">${w ? esc(w) : X[d] && X[d][ps] && X[d][ps][h] ? "<span style=\"color:#5d6970;font-weight:400\">בוטל</span>" : ng ? esc(((p.nogad._names || {})[`${d}|${ps}|${h}`]) || "נגד") : ""}</td>`; }).join("") + "</tr>").join("")).join("") + "</tbody></table></div>";
   } else if (view === "k") {
     const K = {}; p.assign.forEach(a => { if (a.k === "k") (K[a.d1] ||= []).push(a); });
     $("view").innerHTML = `<div class="tw"><table class="kt" aria-label="מטבחים"><colgroup><col style="width:80px"><col style="width:60px"><col></colgroup><thead><tr><th>תאריך</th><th>יום</th><th>תורן</th></tr></thead><tbody>` +
