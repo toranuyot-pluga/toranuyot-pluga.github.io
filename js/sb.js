@@ -23,3 +23,14 @@ export async function requireEditor() {
   if (!me || !me.editor) { location.replace("./?from=" + encodeURIComponent(location.pathname.split("/").pop())); return null; }
   return me;
 }
+
+// הגדרות המערכת (1.12): סבבי סגירות וכמה חודשים לפני שחרור. אם עוד לא נשמרו, ברירת המחדל שהייתה בקוד.
+export const DEFAULT_SETTINGS = {
+  rounds: { "1/3": { period: 21, anchor: { "1": "2026-11-26", "2": "2026-12-03", "3": "2026-12-10" } },
+            "11/3": { period: 14, anchor: { "א": "2026-12-03", "ב": "2026-11-26" } } },
+  honorMonths: 2
+};
+export async function getSettings() {
+  const { data } = await sb.from("settings").select("value").eq("key", "main").maybeSingle();
+  return Object.assign({}, DEFAULT_SETTINGS, (data && data.value) || {});
+}

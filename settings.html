@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>הגדרות – טבלת תורנויות</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
+<style>
+/* System settings (1.12): what used to be written in the code: closing rounds (7.0) and months before release (1.7). */
+:root{--bg:#fff;--fg:#1d2327;--muted:#5d6970;--line:#9aa3aa;--soft:#eef1f4;--accent:#4a86e8;--bad:#a12b2b;--warn:#fff1cc;--warn-fg:#633900;
+ --f-display:"Rubik",system-ui,sans-serif;--f-body:"Assistant",system-ui,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.35;padding:12px max(10px,env(safe-area-inset-left,0px)) 40px}
+.wrap{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+h1,h2,h3{font-family:var(--f-display);margin:0} h1{font-size:1.2rem} h2{font-size:1.05rem} h3{font-size:.95rem}
+.back{font-size:.85rem;color:var(--accent);text-decoration:none;font-weight:700}
+.lock{font-size:.8rem;color:var(--muted);background:var(--soft);border-radius:99px;padding:2px 10px}
+.hint{font-size:.85rem;color:var(--muted);margin:0}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.type{border-top:1px solid var(--soft);padding-top:10px;display:flex;flex-direction:column;gap:8px}
+.type:first-of-type{border-top:none;padding-top:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:start}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+label{font-size:.82rem;color:var(--muted);font-weight:600;display:flex;flex-direction:column;gap:4px}
+label .who{font-weight:400;font-size:.78rem}
+input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-height:40px;width:100%}
+input.small{width:70px}
+input.bad{border-color:var(--bad);background:#fde3e3}
+.next{font-size:.8rem;color:var(--fg)}
+.next.bad{color:var(--bad);font-weight:700}
+button{font:inherit;font-weight:700;border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff}
+button:disabled{opacity:.6}
+.msg{border-radius:8px;padding:6px 10px;font-weight:700}
+.msg.bad{background:#fde3e3;color:var(--bad)} .msg.ok{background:#e0f2e3;color:#14532d} .msg.warn{background:var(--warn);color:var(--warn-fg)}
+bdi{unicode-bidi:isolate}
+#boot{padding:20px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="boot">טוען…</div>
+<div class="wrap" id="app" hidden>
+  <div><a href="./" class="back">→ ראשי</a><h1>הגדרות</h1><span class="lock">גלוי לעורכים בלבד</span></div>
+  <p class="hint">דברים שמשתנים מדי פעם וחלים על כל הפלוגה. שינוי כאן משפיע על השיבוצים הבאים ועל מסך העריכות. טבלה שכבר פורסמה לא משתנה.</p>
+
+  <div class="card">
+    <h2>סבבי סגירות (7.0)</h2>
+    <p class="hint">לכל סבב מזינים את <b>יום חמישי הבא שהוא סוגר</b>. משם המערכת ממשיכה לפי הקצב. אם הסבבים זזו (למשל אחרי חג), מעדכנים כאן את התאריך. שינוי זמני לחייל אחד עושים במסך נתוני חיילים.</p>
+    <div id="types"></div>
+  </div>
+
+  <div class="card">
+    <h2>לפני שחרור (1.7)</h2>
+    <label style="flex-direction:row;align-items:center;gap:8px;color:var(--fg)">חייל מפסיק לעלות לתורנויות <input id="hm" class="small" inputmode="numeric"> חודשים לפני תאריך השחרור</label>
+    <p class="hint">התאריך עצמו נמצא בכרטיס של כל חייל במסך נתוני חיילים.</p>
+  </div>
+
+  <div class="row"><button id="save">שמור הגדרות</button><span id="msg"></span></div>
+  <p class="hint" id="last"></p>
+</div>
+<script type="module">
+import { sb, requireEditor, getSettings } from "./js/sb.js";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const DAY = 864e5, dt = s => Date.parse(s + "T00:00:00Z"), iso = t => new Date(t).toISOString().slice(0, 10);
+const dm = s => { const [y, m, d] = s.split("-"); return `${+d}.${+m}.${y.slice(2)}`; };
+const dow = s => new Date(s + "T00:00:00Z").getUTCDay();
+const todayIso = () => { const n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+// a typed date: "3.12", "3/12/26", "2026-12-03"
+function parseDate(v) {
+  v = (v || "").trim(); if (!v) return "";
+  if (/^\d{4}-\d\d-\d\d$/.test(v)) return v;
+  const m = v.match(/^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2,4}))?$/); if (!m) return null;
+  const t = new Date(); let y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : t.getFullYear(); const mo = +m[2], d = +m[1];
+  if (!m[3] && mo < t.getMonth() + 1 - 6) y++;
+  const s = `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  return isNaN(dt(s)) || iso(dt(s)) !== s ? null : s;
+}
+// the next closing on or after today, following the anchor and the rhythm
+const nextFrom = (anchor, period, from) => { const k = Math.round((dt(from) - dt(anchor)) / DAY), r = ((k % period) + period) % period; return iso(dt(from) + (r ? period - r : 0) * DAY); };
+const NAMES = { "1/3": "1/3 · סוגר שבת אחת מתוך שלוש", "11/3": "11/3 · סוגר שבת אחת מתוך שתיים" };
+
+const me = await requireEditor(); if (!me) throw 0;
+let S = await getSettings();
+const { data: sol } = await sb.from("soldiers").select("data");
+const SOL = (sol || []).map(r => r.data);
+const { data: row } = await sb.from("settings").select("updated_at,updated_by").eq("key", "main").maybeSingle();
+$("boot").hidden = true; $("app").hidden = false;
+
+function draw() {
+  const today = todayIso();
+  // a Thursday on or after today: the next closing of each round
+  const thu = iso(dt(today) + ((4 - dow(today) + 7) % 7) * DAY);
+  $("types").innerHTML = Object.entries(S.rounds).map(([t, r]) => `<div class="type">
+      <div class="row"><h3>${esc(NAMES[t] || t)}</h3>
+        <label style="flex-direction:row;align-items:center;gap:6px">כל <input class="small" data-per="${esc(t)}" value="${r.period / 7}" inputmode="numeric"> שבועות</label></div>
+      <div class="grid">${Object.entries(r.anchor).map(([k, a]) => {
+        const nx = nextFrom(a, r.period, thu), who = SOL.filter(s => s.rt === t && s.rr === k).map(s => s.n);
+        return `<label>סבב ${esc(k)} · הסגירה הבאה<input data-t="${esc(t)}" data-r="${esc(k)}" value="${dm(nx)}">
+          <span class="next" data-nx="${esc(t)}|${esc(k)}"></span>
+          <span class="who">${who.length ? esc(who.join(", ")) : "אין חיילים בסבב הזה"}</span></label>`; }).join("")}</div></div>`).join("");
+  document.querySelectorAll("[data-t]").forEach(i => { i.oninput = () => preview(i); preview(i); });
+  $("hm").value = S.honorMonths;
+  $("last").textContent = row && row.updated_by !== "initial" ? `נשמר לאחרונה ב-${new Date(row.updated_at).toLocaleString("he-IL")}` : "";
+}
+// under each round: the closings that follow, so a mistake is visible before saving
+function preview(i) {
+  const t = i.dataset.t, d = parseDate(i.value), per = +document.querySelector(`[data-per="${t}"]`).value * 7, out = document.querySelector(`[data-nx="${t}|${i.dataset.r}"]`);
+  i.classList.toggle("bad", !d || dow(d) !== 4);
+  if (!d) { out.className = "next bad"; out.textContent = "תאריך לא תקין. למשל 3.12"; return; }
+  if (dow(d) !== 4) { out.className = "next bad"; out.textContent = "זה לא יום חמישי"; return; }
+  out.className = "next"; out.textContent = "ואחר כך: " + [1, 2, 3].map(n => dm(iso(dt(d) + n * per * DAY)).slice(0, -3)).join(", ");
+}
+document.addEventListener("input", e => { if (e.target.dataset.per) document.querySelectorAll(`[data-t="${e.target.dataset.per}"]`).forEach(preview); });
+
+$("save").onclick = async () => {
+  const next = JSON.parse(JSON.stringify(S)), bad = [];
+  for (const t of Object.keys(next.rounds)) {
+    const w = +document.querySelector(`[data-per="${t}"]`).value;
+    if (!Number.isInteger(w) || w < 1 || w > 8) bad.push(`${t}: מספר השבועות`); else next.rounds[t].period = w * 7;
+  }
+  document.querySelectorAll("[data-t]").forEach(i => { const d = parseDate(i.value);
+    if (!d || dow(d) !== 4) bad.push(`${i.dataset.t} סבב ${i.dataset.r}`); else next.rounds[i.dataset.t].anchor[i.dataset.r] = d; });
+  const hm = +$("hm").value; if (!Number.isInteger(hm) || hm < 0 || hm > 12) bad.push("חודשים לפני שחרור"); else next.honorMonths = hm;
+  if (bad.length) { $("msg").innerHTML = `<span class="msg bad">לא נשמר. לבדוק: ${bad.map(esc).join(" · ")}</span>`; return; }
+  $("save").disabled = true; $("msg").textContent = "שומר…";
+  const { error } = await sb.from("settings").upsert({ key: "main", value: next, updated_at: new Date().toISOString(), updated_by: me.email });
+  $("save").disabled = false;
+  if (error) { $("msg").innerHTML = `<span class="msg bad">לא נשמר: ${esc(error.message)}</span>`; return; }
+  S = next; $("msg").innerHTML = '<span class="msg ok">נשמר ✓ יחול מהשיבוץ הבא</span>'; $("last").textContent = `נשמר לאחרונה ב-${new Date().toLocaleString("he-IL")}`;
+};
+draw();
+</script>
+</body>
+</html>

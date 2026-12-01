@@ -151,7 +151,7 @@ bdi{unicode-bidi:isolate}
 </div>
 
 <script type="module">
-import { sb, requireEditor } from "./js/sb.js";
+import { sb, requireEditor, getSettings } from "./js/sb.js";
 const $ = id => document.getElementById(id);
 const HOURS = [8, 12, 16, 20, 0, 4], POS = ["ש.ג", "מחפה"], DOW = ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", "ש'"];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -316,11 +316,12 @@ const hm = s => s ? new Date(s).toLocaleString("he-IL", { day: "numeric", month:
 let runs = [], shown = null, poll = null;
 // ---- potential (1.1, Doron 1.12): duties of each kind ÷ soldiers who do that kind, rounded down. The editor approves or fixes it,
 // and without approval the engine does not run (24.11). ----
-let SOLS = null;
+let SOLS = null, SET = null;
 async function drawPot() {
   if (!SOLS) { const { data } = await sb.from("soldiers").select("data"); SOLS = (data || []).map(r => r.data); }
+  SET = await getSettings();
   const L = cur.layout, start = cur.start_date;
-  const gone = s => { if (!s.leave) return false; const d = new Date(s.leave + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 2); return d.toISOString().slice(0, 10) <= start; };
+  const gone = s => { if (!s.leave) return false; const d = new Date(s.leave + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - (SET ? SET.honorMonths : 2)); return d.toISOString().slice(0, 10) <= start; };
   const on = SOLS.filter(s => !s.off && !gone(s)), gs = on.filter(s => !s.exG).length || 1, ks = on.filter(s => !s.exK).length || 1;
   const c = counts(L), comp = { g: Math.floor(c.g / gs), k: [Math.floor(c.k / ks), Math.ceil(c.k / ks)] };
   const p = L.pot || null, ok = !!(p && p.ok);
@@ -392,7 +393,7 @@ $("runBtn").onclick = async () => {
   await flush(); if (!cur.layout.pot || !cur.layout.pot.ok) { $("runMsg").innerHTML = '<span class="msg bad">צריך לאשר את הפוטנציאל.</span>'; return; }
   const quick = document.querySelector('input[name="depth"]:checked').value === "quick";
   $("runBtn").disabled = true; $("runMsg").textContent = "שולח…";
-  const { error } = await sb.from("runs").insert({ board_id: cur.id, params: Object.assign(quick ? { steps: 2e6, seeds: 1 } : { steps: 9e6, seeds: 5 }, { pot: { g: cur.layout.pot.g, k: cur.layout.pot.k } }) });
+  const { error } = await sb.from("runs").insert({ board_id: cur.id, params: Object.assign(quick ? { steps: 2e6, seeds: 1 } : { steps: 9e6, seeds: 5 }, { pot: { g: cur.layout.pot.g, k: cur.layout.pot.k }, settings: await getSettings() }) });
   $("runMsg").innerHTML = error ? `<span class="msg bad">לא נשלח: ${esc(error.message)}</span>` : "נשלח. הסטטוס מתעדכן לבד.";
   shown = null; drawRuns();
 };

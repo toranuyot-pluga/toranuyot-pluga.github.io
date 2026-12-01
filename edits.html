@@ -158,7 +158,7 @@ bdi{unicode-bidi:isolate}
 <datalist id="hours"><option value="08:00"><option value="12:00"><option value="16:00"><option value="20:00"><option value="00:00"><option value="04:00"></datalist>
 
 <script type="module">
-import { sb, requireEditor } from "./js/sb.js";
+import { sb, requireEditor, getSettings } from "./js/sb.js";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const status = (cls, t) => { $("sync").className = "sync " + cls; $("sync").textContent = t; };
@@ -184,7 +184,8 @@ const lo = x => x && x.g === "f" ? "לה" : "לו";                         // g
 const newId = () => crypto.randomUUID();
 
 // closing rounds (7.0) — same as engine/fromdb.js, with a temporary change of round from the soldiers screen
-const ROUNDS = { "1/3": { period: 21, anchor: { "1": "2026-11-26", "2": "2026-12-03", "3": "2026-12-10" } }, "11/3": { period: 14, anchor: { "א": "2026-12-03", "ב": "2026-11-26" } } };
+// (from the settings screen, 1.12)
+const SET = await getSettings(), ROUNDS = SET.rounds;
 function closes(s, thu) {
   for (const t of (s.tmp || []).filter(t => t.k === "rot")) { if (t.instF && thu >= t.instF && thu <= (t.instT || t.instF)) return true; if (t.from && thu >= t.from && thu <= (t.to || t.from)) return false; }
   const r = ROUNDS[s.rt]; if (!r || !r.anchor[s.rr]) return false; const k = Math.round((dt(thu) - dt(r.anchor[s.rr])) / DAY); return ((k % r.period) + r.period) % r.period === 0;
@@ -219,7 +220,7 @@ function why(x, a, assign, self) {      // self = the entry of duty a itself in 
   if (a.k === "k" && x.exK) return "פטור מטבח";
   if (a.k === "g" && x.exG) return "פטור משמירות";
   for (const t of x.tmp || []) if ((t.k === "exK" && a.k === "k") || (t.k === "exG" && a.k === "g")) if (t.from && days(a).some(d => d >= t.from && (!t.to || d <= t.to))) return "פטור זמני";
-  if (x.leave) { const h = new Date(x.leave + "T00:00:00Z"); h.setUTCMonth(h.getUTCMonth() - 2); if (days(a).some(d => d >= iso(h))) return "בחודשיים לפני שחרור"; }
+  if (x.leave) { const h = new Date(x.leave + "T00:00:00Z"); h.setUTCMonth(h.getUTCMonth() - SET.honorMonths); if (days(a).some(d => d >= iso(h))) return `ב-${SET.honorMonths} החודשים לפני שחרור`; }
   const [s, e] = span(a); const w = away(x, s, e, true); if (w) return w;
   for (const b of assign.filter(b => b.who === x.n && b !== self)) {
     const [bs, be] = span(b);
