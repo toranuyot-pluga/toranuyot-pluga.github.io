@@ -8,8 +8,8 @@ const hsv = (r, g, b) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b),
 // colour classes, measured on the December photos
 export function classify([h, s, v]) {
   if (v < 0.22) return "black";
-  if (v > 0.9 && s < 0.25) return "white";                     // white cells look bluish in a photo of a screen
-  if (h >= 180 && h <= 235 && s < 0.3) return v > 0.7 ? "white" : "gray";   // the same tint, a little darker (real טנ"א is far more saturated)
+  // white cells look bluish in a photo of a screen; real טנ"א is far more saturated. Other hues (a light משאן) are not touched.
+  if (h >= 175 && h <= 240 && s < 0.3) return v > 0.7 ? "white" : "gray";
   if (s < 0.16) return v > 0.8 ? "white" : "gray";
   if (h >= 275 && h <= 345) return "pink";                    // קשר
   if (h >= 55 && h <= 125) return "green";                    // נגד ...
@@ -65,9 +65,11 @@ export function readBoard(px, W, H, ch, nDays) {
       const cx = r.cx, top = T(cx), bot = B(cx), rh = (bot - top + 1) / nDays, cells = [];
       // 3. each cell: the most common class in its middle (text pixels are a minority)
       for (let i = 0; i < nDays; i++) { const cnt = {};
-        const y0 = Math.round(top + rh * (i + 0.25)), y1 = Math.round(top + rh * (i + 0.75)), x0 = Math.round(cx - cw * 0.3), x1 = Math.round(cx + cw * 0.3);
+        const y0 = Math.round(top + rh * (i + 0.3)), y1 = Math.round(top + rh * (i + 0.7)), x0 = Math.round(cx - cw * 0.3), x1 = Math.round(cx + cw * 0.3);
         for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const k = at(x, y); if (k !== "other" && k !== "black") cnt[k] = (cnt[k] || 0) + 1; }
-        const k = Object.entries(cnt).sort((p, q) => q[1] - p[1])[0];
+        // ours ("קשר") or a "נגד" only when it clearly fills the cell: a cell that is half another colour is not
+        const all = Object.values(cnt).reduce((a, b) => a + b, 0), es = Object.entries(cnt).sort((p, q) => q[1] - p[1]);
+        let k = es[0]; if (k && (k[0] === "pink" || k[0] === "green") && k[1] < all * 0.55) k = es[1] || null;
         cells.push({ k: k ? k[0] : "black", box: [Math.round((cx - cw / 2) * f), Math.round((top + rh * i) * f), Math.round(cw * f), Math.round(rh * f)] }); }
       cols.push({ cx: cx * f, top: Math.round(top * f), bot: Math.round(bot * f), rowH: rh * f, cells });
     }
