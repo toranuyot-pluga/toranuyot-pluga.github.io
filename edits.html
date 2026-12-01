@@ -153,6 +153,7 @@ bdi{unicode-bidi:isolate}
 
     <div id="preview"></div>
     <div class="card"><h2>שינויים בטבלה הזו</h2><ul class="log" id="log"></ul></div>
+    <div class="card"><h2>היסטוריית פרסומים</h2><p class="hint">כל גרסה שהחיילים ראו בקישור, מהחדשה לישנה. אפשר להציג מה היה בכל גרסה ולפרסם אותה שוב, למשל אחרי פרסום בטעות.</p><ul class="log" id="hist"></ul><div id="histOut"></div></div>
   </div>
 </div>
 <datalist id="names"></datalist>
@@ -206,7 +207,7 @@ async function load() {
   PUBS = p.data; SOL = s.data.map(r => ({ id: r.id, ...r.data })); FAIR = Object.fromEntries(f.data.map(r => [r.soldier_id, r])); CON = c.data;
   $("names").innerHTML = SOL.filter(x => !x.off).map(x => `<option value="${esc(x.n)}">`).join("");
 }
-async function loadEdits() { const { data } = await sb.from("edits").select("*").eq("board_id", pub.board_id).order("created_at", { ascending: false }); EDITS = data || []; drawLog(); if (tab === "tbl") drawTable(); }
+async function loadEdits() { const { data } = await sb.from("edits").select("*").eq("board_id", pub.board_id).order("created_at", { ascending: false }); EDITS = data || []; drawLog(); if (tab === "tbl") drawTable(); loadHist(); }
 const byName = n => SOL.find(x => x.n === n);
 
 // home (a weekend he does not close, or an approved vacation) at time [s,e]?
@@ -261,7 +262,7 @@ function drawPubs() {
   $("pub").innerHTML = PUBS.map(p => `<option value="${p.id}"${p === cur ? " selected" : ""}>${esc(p.title)} (${dm(p.start_date)}–${dm(p.end_date)})</option>`).join("");
   pub = cur;
 }
-$("pub").onchange = () => { pub = PUBS.find(p => p.id === $("pub").value); $("preview").innerHTML = ""; loadEdits(); };
+$("pub").onchange = () => { pub = PUBS.find(p => p.id === $("pub").value); $("preview").innerHTML = ""; $("histOut").innerHTML = ""; loadEdits(); };
 function setTab(t) { tab = t; document.querySelectorAll("[data-t]").forEach(x => x.setAttribute("aria-pressed", x.dataset.t === tab));
   document.querySelectorAll("[data-p]").forEach(p => p.hidden = p.dataset.p !== tab); $("preview").innerHTML = ""; if (tab === "tbl") drawTable(); }
 document.addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (b) setTab(b.dataset.t);
@@ -481,6 +482,62 @@ function drawLog() {
       <div class="hint">${e.changes.map(c => `${slotTxt(c.slot)}: ${c.add ? "נוספה ← " : `${esc(c.from || "ריק")} ← `}${c.fair === "cancel_mh" ? "בוטל" : esc(c.to || "ריק")}${c.fair === "debt" ? ` (חוב${c.debtor ? " של " + esc(c.debtor) : ""})` : c.fair === "none" ? " (בלי שינוי בצדק)" : ""}`).join("<br>")}</div>
       ${e.note ? `<div class="hint">🔒 ${esc(e.note)}</div>` : ""}</li>`).join("") : '<li class="hint">עוד אין שינויים בטבלה הזו.</li>';
   $("log").querySelectorAll("[data-rv]").forEach(b => b.onclick = () => revert(EDITS.find(e => e.id === b.dataset.rv), b));
+}
+
+// ---- publication history (1.12): every version the soldiers saw, what changed in it, and going back to one ----
+let HIST = [];
+const when = s => new Date(s).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+const slotKey = a => a.k === "g" ? `g|${a.date}|${a.pos}|${a.h}` : `k|${a.d1}`;
+// what differs between two versions: per slot, who was there before and after (kitchens have several soldiers on one day)
+function vdiff(A, B) {
+  const grp = L => { const m = {}; for (const a of L) (m[slotKey(a)] ||= { a, who: [] }).who.push(a.cancelled ? "בוטל" : a.who || "ריק"); return m; };
+  const x = grp(A), y = grp(B), out = [];
+  for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
+    const p = (x[k] ? x[k].who : []).slice().sort().join(", "), q = (y[k] ? y[k].who : []).slice().sort().join(", ");
+    if (p !== q) out.push({ a: (y[k] || x[k]).a, from: p || "—", to: q || "—" });
+  }
+  return out.sort((p, q) => span(p.a)[0] - span(q.a)[0]);
+}
+async function loadHist() {
+  const { data } = await sb.from("publications").select("id,published_at,published_by,assign,nogad,fairness,run_id,title,start_date,end_date,board_id").eq("board_id", pub.board_id).order("published_at", { ascending: false });
+  HIST = data || []; drawHist();
+}
+function drawHist() {
+  const K = { absence: "היעדרות", cancel_mh: "ביטול מחפה", manual: "שינוי ידני", swap: "החלפה בין שני חיילים", extra: "תורנות נוספת" };
+  $("hist").innerHTML = HIST.map((p, i) => {
+    const prev = HIST[i + 1], ed = EDITS.find(e => e.publication_id === p.id), n = prev ? vdiff(prev.assign, p.assign).length : 0;
+    const what = ed ? `עריכה: ${K[ed.kind] || ed.kind}${ed.who ? " · " + esc(ed.who) : ""}${ed.reverted_at ? " (בוטלה אחר כך)" : ""}`
+      : !prev ? "פרסום ראשון" : !n && JSON.stringify(prev.nogad) !== JSON.stringify(p.nogad) ? "עדכון שמות נגד קשר" : !n ? "פרסום חוזר בלי שינוי במשבצות" : "ביטול שינוי, פרסום חדש או חזרה לגרסה";
+    return `<li><b>${what}</b> · <span class="hint">${when(p.published_at)}${p.published_by ? " · " + esc(p.published_by) : ""}${prev ? ` · ${n} משבצות השתנו` : ""}</span>
+      ${i === 0 ? ' <span class="tag" style="background:#e0f2e3;color:#14532d;border-radius:4px;padding:0 6px;font-size:.78rem;font-weight:700">בקישור עכשיו</span>' : ` <button class="link" data-hv="${p.id}">הצג</button> <button class="link" data-hb="${p.id}">החזר את הגרסה הזו</button>`}</li>`;
+  }).join("") || '<li class="hint">אין פרסומים ללוח הזה.</li>';
+  $("hist").querySelectorAll("[data-hv]").forEach(b => b.onclick = () => showVersion(HIST.find(p => p.id === b.dataset.hv)));
+  $("hist").querySelectorAll("[data-hb]").forEach(b => b.onclick = () => backTo(HIST.find(p => p.id === b.dataset.hb), b));
+}
+function showVersion(v) {
+  const d = vdiff(HIST[0].assign, v.assign);
+  $("histOut").innerHTML = `<div class="card" style="background:#f8fafc"><h2>הגרסה מ-${when(v.published_at)} מול מה שבקישור עכשיו</h2>
+    ${d.length ? `<p class="hint">${d.length} משבצות שונות. בכל שורה: מה שבקישור עכשיו ← מה שהיה בגרסה הזו.</p><ul class="log">${d.map(x => `<li>${slotTxt(x.a)}: ${esc(x.from)} ← <b>${esc(x.to)}</b></li>`).join("")}</ul>` : '<p class="hint">המשבצות זהות למה שבקישור עכשיו.</p>'}
+    ${JSON.stringify(v.nogad) !== JSON.stringify(HIST[0].nogad) ? '<p class="hint">גם שמות "נגד קשר" שונים.</p>' : ""}</div>`;
+}
+// going back: only when no live edit came after that version, since an edit also changed the fairness table.
+// Those are cancelled first with "בטל שינוי" (newest first), and then the fairness table goes back too.
+async function backTo(v, btn) {
+  // the version is safe only if the edits in it are exactly the edits in force now (the fairness table matches them)
+  const at = e => (HIST.find(p => p.id === e.publication_id) || {}).published_at || e.created_at;
+  const later = EDITS.filter(e => !e.reverted_at && at(e) > v.published_at);
+  const undone = EDITS.filter(e => at(e) <= v.published_at && e.reverted_at && e.reverted_at > v.published_at);
+  if (later.length) { $("histOut").innerHTML = `<div class="msg bad">אחרי הגרסה הזו אושרו ${later.length} עריכות שעדכנו גם את טבלת הצדק. כדי שגם הציונים והחובות יחזרו, בטל אותן קודם ב"שינויים בטבלה הזו" (מהחדשה לישנה), בכפתור "בטל שינוי". אחר כך אפשר לחזור לגרסה.</div>`; return; }
+  if (undone.length) { $("histOut").innerHTML = `<div class="msg bad">בגרסה הזו יש עריכה שבוטלה אחר כך (${undone.map(e => esc(e.who || e.kind)).join(", ")}). חזרה אליה תחזיר את המשבצות בלי לעדכן את טבלת הצדק. אם צריך את השינוי הזה, עשה אותו שוב באחת הלשוניות למעלה.</div>`; return; }
+  if (btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "בטוח? לחץ שוב כדי לפרסם אותה"; showVersion(v); return; }
+  btn.disabled = true; status("busy", "מפרסם…");
+  // the version's slots and names; the fairness snapshot stays the current one (going back does not change the fairness table)
+  const { data: np, error } = await sb.from("publications").insert({ board_id: v.board_id, title: HIST[0].title, start_date: HIST[0].start_date, end_date: HIST[0].end_date,
+    assign: v.assign, nogad: v.nogad || {}, fairness: HIST[0].fairness }).select("*").single();
+  if (error) { status("bad", "לא פורסם"); $("histOut").innerHTML = `<div class="msg bad">לא פורסם: ${esc(error.message)}</div>`; btn.disabled = false; return; }
+  PUBS = PUBS.map(p => p.board_id === np.board_id ? np : p); pub = np;
+  $("histOut").innerHTML = `<div class="msg ok">הגרסה מ-${when(v.published_at)} פורסמה שוב ✓ החיילים רואים אותה בקישור. טבלת הצדק לא השתנתה.</div>`;
+  status("ok", "פורסם ✓"); loadHist();
 }
 
 await load();
