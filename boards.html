@@ -55,6 +55,11 @@ td.c button.n{background:var(--green);color:#000}
 td.c.ng{background:var(--green)} td.c.ng button{height:18px;min-height:0;font-size:11px;line-height:18px}
 td.c.ng{vertical-align:top;padding:0 2px 3px}
 td.c.ng input{display:block;width:100%;box-sizing:border-box;min-height:0;height:24px;padding:0 3px;border:1px solid #6b8f6b;border-radius:3px;font-size:12px;font-weight:700;text-align:center;background:#fff}
+.ngpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.ngpick label{flex-direction:column;align-items:flex-start;gap:4px;border:1px solid var(--line);border-radius:8px;padding:6px;color:var(--fg);cursor:pointer}
+.ngpick label:has(input:checked){border-color:#2e7d32;background:#e8f5e9}
+.ngpick img{max-width:100%;border-radius:4px}
+.ngpick input{width:auto;min-height:0}
 td.c.ng input.empty{background:#fff4e0;border-color:#e08a00}
 td.c button:hover{outline:2px solid var(--accent);outline-offset:-2px}
 td.cp button{font-size:11px}
@@ -105,6 +110,14 @@ bdi{unicode-bidi:isolate}
       </div>
       <div id="rangeMsg"></div>
       <div class="totals" id="totals"></div>
+    </div>
+
+    <div class="card">
+      <h2>מילוי אוטומטי מקובצי הרס"ר</h2>
+      <p class="hint">בוחרים את הקובץ של לוח השמירות, של לוח המטבחים, או את שניהם יחד: PDF כמו שמגיע מהרס"ר, או צילום. המערכת מזהה את התאים הוורודים ("קשר"), ואתה מסמן אילו מהתאים הירוקים הם "נגד קשר". הקובץ נקרא כאן בדפדפן ולא נשלח לשום מקום.</p>
+      <p class="hint">⚠ הקובץ צריך להתחיל ולהסתיים באותם תאריכים כמו הלוח שלמעלה.</p>
+      <input type="file" id="rbFile" accept=".pdf,application/pdf,image/*" multiple>
+      <div id="rbOut"></div>
     </div>
 
     <div class="tabs" role="group" aria-label="סוג לוח">
@@ -158,6 +171,7 @@ bdi{unicode-bidi:isolate}
 
 <script type="module">
 import { sb, requireEditor, getSettings } from "./js/sb.js";
+import { readBoard, toLayout } from "./js/readboard.js";
 const $ = id => document.getElementById(id);
 const HOURS = [8, 12, 16, 20, 0, 4], POS = ["ש.ג", "מחפה"], DOW = ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", "ש'"];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -345,6 +359,77 @@ async function drawPot() {
   return ok;
 }
 // ---- נגד קשר: always filled by the editor, who gets the names from outside; not in the engine or the fairness table (4.2) ----
+// ---- filling the board from the רס"ר files (1.12): PDF with a photo inside, or a photo. Read in the browser, nothing is uploaded. ----
+async function pixelsOf(file) {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) {
+    const bmp = await createImageBitmap(file), cv = document.createElement("canvas"); cv.width = bmp.width; cv.height = bmp.height;
+    const cx = cv.getContext("2d"); cx.drawImage(bmp, 0, 0); return { px: cx.getImageData(0, 0, cv.width, cv.height).data, W: cv.width, H: cv.height, ch: 4 };
+  }
+  // the largest image inside the PDF
+  const s = new TextDecoder("latin1").decode(buf), re = /<<((?:(?!>>)[\s\S])*?\/Subtype\s*\/Image(?:(?!>>)[\s\S])*?)>>\s*stream\r?\n/g; let best = null, m;
+  while ((m = re.exec(s))) { const d = m[1], W = +(/\/Width\s+(\d+)/.exec(d) || [])[1], H = +(/\/Height\s+(\d+)/.exec(d) || [])[1];
+    if (W && H && (!best || W * H > best.W * best.H)) best = { d, W, H, start: m.index + m[0].length }; }
+  if (!best) throw new Error("בקובץ הזה אין תמונה. אפשר לצלם את המסך ולהעלות את הצילום.");
+  const lenM = /\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(best.d), end = lenM ? best.start + +lenM[1] : s.indexOf("endstream", best.start);
+  const data = buf.subarray(best.start, end), filt = (/\/Filter\s*\/(\w+)/.exec(best.d) || [])[1];
+  if (filt === "DCTDecode") return pixelsOf(new File([data], "x.jpg", { type: "image/jpeg" }));
+  if (filt !== "FlateDecode" || /DecodeParms/.test(best.d)) throw new Error("סוג התמונה בקובץ לא נתמך. אפשר לצלם את המסך ולהעלות את הצילום.");
+  const raw = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+  const ch = raw.length / (best.W * best.H); if (ch !== 3 && ch !== 1) throw new Error("סוג הצבעים בקובץ לא נתמך.");
+  if (ch === 1) { const o = new Uint8Array(best.W * best.H * 3); for (let i = 0; i < raw.length; i++) o[i * 3] = o[i * 3 + 1] = o[i * 3 + 2] = raw[i]; return { px: o, W: best.W, H: best.H, ch: 3 }; }
+  return { px: raw, W: best.W, H: best.H, ch };
+}
+// a small picture of one cell, so the editor can read what is written in it
+function cropURL(P, [x, y, w, h]) {
+  const pad = Math.round(h * 0.15); x = Math.max(0, x - pad); y = Math.max(0, y - pad); w = Math.min(P.W - x, w + 2 * pad); h = Math.min(P.H - y, h + 2 * pad);
+  const sc = Math.min(1, 180 / w), ow = Math.max(1, Math.round(w * sc)), oh = Math.max(1, Math.round(h * sc)), cv = document.createElement("canvas"); cv.width = ow; cv.height = oh;
+  const cx = cv.getContext("2d"), im = cx.createImageData(ow, oh);
+  for (let j = 0; j < oh; j++) for (let i = 0; i < ow; i++) { const si = ((y + Math.floor(j / sc)) * P.W + x + Math.floor(i / sc)) * P.ch, di = (j * ow + i) * 4;
+    im.data[di] = P.px[si]; im.data[di + 1] = P.px[si + 1]; im.data[di + 2] = P.px[si + 2]; im.data[di + 3] = 255; }
+  cx.putImageData(im, 0, 0); return cv.toDataURL("image/png");
+}
+let READ = null;
+$("rbFile").onchange = async () => {
+  const files = [...$("rbFile").files]; if (!files.length) return;
+  const ds = days(cur.start_date, cur.end_date); READ = { g: null, k: null, green: [], warn: [] };
+  $("rbOut").innerHTML = '<p class="hint">קורא…</p>';
+  for (const f of files) {
+    try {
+      const P = await pixelsOf(f), L = toLayout(readBoard(P.px, P.W, P.H, P.ch, ds.length), ds);
+      if (L.kind === "guards") { READ.g = L.g; READ.green = L.green.map(g => ({ ...g, img: cropURL(P, g.box), on: false })); }
+      else if (L.kind === "kitchens") READ.k = L.k;
+      READ.warn.push(...L.warn.map(w => `${f.name}: ${w}`));
+    } catch (e) { READ.warn.push(`${f.name}: ${e.message || e}`); }
+  }
+  drawRead();
+};
+function drawRead() {
+  const R = READ, ds = days(cur.start_date, cur.end_date); if (!R) { $("rbOut").innerHTML = ""; return; }
+  const nG = R.g ? Object.values(R.g).reduce((s, p) => s + Object.values(p).reduce((a, h) => a + h.length, 0), 0) : 0;
+  const nK = R.k ? Object.values(R.k).reduce((a, b) => a + b, 0) : 0;
+  $("rbOut").innerHTML = `${R.warn.map(w => `<div class="msg bad">${esc(w)}</div>`).join("")}
+    ${R.g ? `<p>לוח שמירות: זוהו <b>${nG}</b> תאי "קשר" (ורוד), ${dm(ds[0])}–${dm(ds[ds.length - 1])}.</p>` : ""}
+    ${R.green.length ? `<p><b>תאים ירוקים ("נגד"):</b> סמן את אלה שכתוב בהם <b>נגד קשר</b>. השאר לא שלנו (4.2).</p>
+      <div class="ngpick">${R.green.map((g, i) => `<label><input type="checkbox" data-gi="${i}"${g.on ? " checked" : ""}><img src="${g.img}" alt=""><span>${DOW[dow(g.d)]} ${dm(g.d)} · ${g.pos} <bdi dir="ltr">${String(g.h).padStart(2, "0")}:00</bdi></span></label>`).join("")}</div>` : ""}
+    ${R.k ? `<p>לוח מטבחים: זוהו <b>${nK}</b> מטבחים. שישי ושבת שיש בשניהם מטבח מאוחדים למטבח אחד.</p>` : ""}
+    ${R.g || R.k ? `<p class="hint">"החל" מחליף את מה שמסומן כרגע בלוח${R.g && R.k ? "ות" : R.g ? " השמירות" : " המטבחים"}. אחר כך כדאי להשוות לקובץ בעין, ואפשר לתקן כל תא בלחיצה.</p>
+      <div class="row"><button id="rbApply">החל על הלוח</button><button class="ghost" id="rbNo">ביטול</button></div>` : ""}`;
+  $("rbOut").querySelectorAll("[data-gi]").forEach(c => c.onchange = () => R.green[+c.dataset.gi].on = c.checked);
+  if ($("rbNo")) $("rbNo").onclick = () => { READ = null; $("rbFile").value = ""; drawRead(); };
+  if ($("rbApply")) $("rbApply").onclick = () => {
+    const L = cur.layout;
+    if (R.g) { L.g = JSON.parse(JSON.stringify(R.g)); L.n = {}; for (const g of R.green.filter(g => g.on)) ((L.n[g.d] ||= {})[g.pos] ||= []).push(g.h);
+      const keep = new Set(Object.entries(L.n).flatMap(([d, p]) => Object.entries(p).flatMap(([q, hs]) => hs.map(h => ngKey(d, q, h)))));
+      if (L.nn) for (const k of Object.keys(L.nn)) if (!keep.has(k)) delete L.nn[k]; }
+    if (R.k) { const k = { ...R.k }, fs = [];
+      for (const d of ds) if (dow(d) === 5 && d < cur.end_date) { const sat = addDays(d, 1); if (k[d] && k[sat]) { k[d] = Math.max(k[d], k[sat]); delete k[sat]; fs.push(d); } }
+      L.k = k; L.fs = fs; }
+    tidy(); READ = null; $("rbFile").value = ""; $("rbOut").innerHTML = '<div class="msg" style="background:#e0f2e3;color:#14532d">הוחל ✓ כדאי להשוות עכשיו את הלוח לקובץ.</div>';
+    if (R.g) tab = "g"; else if (R.k) tab = "k"; draw(); save();
+  };
+}
+
 const ngKey = (d, p, h) => `${d}|${p}|${h}`;
 // one shared list of the company's names to pick from (any other name can be typed too)
 async function ngNames() {
