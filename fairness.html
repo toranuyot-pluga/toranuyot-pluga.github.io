@@ -303,28 +303,35 @@ function drawAlerts(open) {
 const fem = id => (SOL.find(x => x.id === id) || {}).g === "f";
 function leftDebt(id, side) {
   const e = EV.find(v => v.id === id), d = name(e.soldier_id) || e.who, c = name(e.other_id) || e.other_who;
-  const leftWho = side === "d" ? d : c, keepId = side === "d" ? e.other_id : e.soldier_id, keepWho = side === "d" ? c : d, keep = side === "d" ? e.amount : -e.amount;
+  const leftWho = side === "d" ? d : c, keepId = side === "d" ? e.other_id : e.soldier_id, keepWho = side === "d" ? c : d, keep = side === "d" ? e.amount : 0;
+  // when the one who is owed leaves (Doron, 1.12): the debtor goes back to 0, and a note remembers he did less, in case it matters next month
+  const lfem = fem(side === "d" ? e.soldier_id : e.other_id), kf = fem(keepId);
   const keeper = SOL.find(x => x.id === keepId), f = F[keepId] || {}, bk = e.type === "g" ? "bal_g" : "bal_k";
   sheet(`<h2>${esc(leftWho)} ${fem(side === "d" ? e.soldier_id : e.other_id) ? "עוזבת" : "עוזב"} עם חוב</h2><p>${esc(d)} חייב ${e.amount} ${TYPE[e.type]} ל${esc(c)}.</p>
     <p style="margin-bottom:0">מה יקרה:</p><ul style="margin:0;padding-inline-start:18px">
       <li>החוב האישי נסגר.</li>
       ${side === "d" ? `<li>${esc(c)} <b>${fem(keepId) ? "נשארת" : "נשאר"} עם ${num(f[bk] || 0)}</b> ב${TYPE[e.type]}, כי ${fem(keepId) ? "עשתה" : "עשה"} במקום ${esc(d)}. העודף לא מחולק בין האחרים, והמנוע יתחשב בו בטבלה הבאה.</li>
-      <li>אצל ${esc(c)} תירשם הערה.</li>` : `<li>${esc(d)} ${fem(keepId) ? "נשארת עם הציון שלה" : "נשאר עם הציון שלו"}. אם צריך, מתקנים ידנית.</li>`}
-      <li>הסכום של טבלת הצדק יכול לצאת שונה מ-0, ומתחת לו יופיע ההסבר.</li></ul>
+      <li>אצל ${esc(c)} תירשם הערה.</li>
+      <li>הסכום של טבלת הצדק יכול לצאת שונה מ-0, ומתחת לו יופיע ההסבר.</li>` : `<li>${esc(d)} ${kf ? "חוזרת" : "חוזר"} ל-0 ב${TYPE[e.type]} (עכשיו ${num(f[bk] || 0)} ← ${num((f[bk] || 0) + e.amount)}), כי אין למי להחזיר.</li>
+      <li>אצל ${esc(d)} תירשם הערה ש${kf ? "עשתה" : "עשה"} ${e.amount} ${TYPE[e.type]} פחות, כדי לזכור את זה בחודש הבא אם צריך.</li>`}</ul>
     <p class="hint">הרס"פ יכול להחליט אחרת: לתקן ציון ידנית, או לקבוע שאחרים יחפו.</p>
     <label>הערה (לא חובה)<input id="lN"></label>
     <div id="lMsg"></div><div class="row"><button id="lYes">סגור את החוב</button><button class="ghost" id="lNo">ביטול</button></div>`);
   $("lNo").onclick = () => $("host").innerHTML = "";
   $("lYes").onclick = async () => {
     $("lYes").disabled = true; status("busy", "שומר…");
-    const typed = $("lN").value.trim(), cn = `${leftWho} עזב עם חוב: ${d} ← ${c}, ${e.amount} ${TYPE[e.type]}. ${keepWho} ${fem(keepId) ? "נשארת" : "נשאר"} עם הציון` + (typed ? ` · ${typed}` : "");
+    const typed = $("lN").value.trim(), cn = `${leftWho} עזב עם חוב: ${d} ← ${c}, ${e.amount} ${TYPE[e.type]}. ${side === "d" ? `${keepWho} ${kf ? "נשארת" : "נשאר"} עם העודף` : `${keepWho} ${kf ? "חזרה" : "חזר"} ל-0`}` + (typed ? ` · ${typed}` : "");
     const { data, error } = await sb.from("fairness_events").update({ closed_at: new Date().toISOString(), closed_note: cn }).eq("id", id).select("*").single();
     if (error) { $("lMsg").innerHTML = `<div class="msg bad">לא נסגר: ${esc(error.message)}</div>`; $("lYes").disabled = false; status("bad", "לא נסגר"); return; }
     Object.assign(e, data);
-    if (side === "d" && keeper) {
-      const add = `+${e.amount} ${TYPE[e.type]}: ${fem(keepId) ? "עשתה" : "עשה"} במקום ${leftWho} ${fem(side === "d" ? e.soldier_id : e.other_id) ? "שעזבה" : "שעזב"} (${dmy(todayIso())})`;
-      const r = await sb.from("fairness").update({ note: f.note ? f.note + "\n" + add : add }).eq("soldier_id", keepId).select("*").single();
-      if (!r.error) F[keepId] = r.data;
+    if (keeper) {
+      const add = side === "d" ? `+${e.amount} ${TYPE[e.type]}: ${kf ? "עשתה" : "עשה"} במקום ${leftWho} ${lfem ? "שעזבה" : "שעזב"} (${dmy(todayIso())})`
+        : `${kf ? "עשתה" : "עשה"} ${e.amount} ${TYPE[e.type]} פחות: החוב ל${leftWho} ${lfem ? "שעזבה" : "שעזב"} נסגר, והציון חזר ל-0 (${dmy(todayIso())})`;
+      const upd = { note: f.note ? f.note + "\n" + add : add };
+      if (side === "c") { upd[bk] = (f[bk] || 0) + e.amount; upd.big_ok = false; }
+      const r = await sb.from("fairness").update(upd).eq("soldier_id", keepId).select("*").single();
+      if (r.error) { $("lMsg").innerHTML = `<div class="msg bad">החוב נסגר, אבל הציון וההערה לא עודכנו: ${esc(r.error.message)}. אפשר לתקן ידנית.</div>`; status("bad", "עודכן חלקית"); draw(); return; }
+      F[keepId] = r.data;
     }
     const ev = await sb.from("fairness_events").insert({ kind: "left_debt", soldier_id: e.soldier_id, other_id: e.other_id, who: e.who, other_who: e.other_who, type: e.type, amount: e.amount,
       closed_note: cn, note: typed || null, data: { leftWho, keepId, keepWho, keep } }).select("*").single();
