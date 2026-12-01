@@ -57,9 +57,17 @@ bdi{unicode-bidi:isolate}
 
   <div class="row"><button id="save">שמור הגדרות</button><span id="msg"></span></div>
   <p class="hint" id="last"></p>
+
+  <div class="card">
+    <h2>גיבוי לאקסל</h2>
+    <p class="hint">קובץ אחד עם כל מה שחשוב: הטבלאות שפורסמו (שמירות ומטבחים), טבלת הצדק עם החובות וההערות, יומן השינויים בצדק, החיילים, האילוצים והעריכות אחרי פרסום. הקובץ נבנה כאן בדפדפן ויורד למכשיר. כדאי להוריד פעם בחודש, למשל בסגירת לוח.</p>
+    <p class="hint">⚠ בקובץ יש הערות שמיועדות לעורכים בלבד. לא לשלוח אותו לחיילים.</p>
+    <div class="row"><button id="bkBtn">הורד גיבוי לאקסל</button><span id="bkMsg"></span></div>
+  </div>
 </div>
 <script type="module">
 import { sb, requireEditor, getSettings } from "./js/sb.js";
+import { makeXlsx } from "./js/xlsx.js";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const DAY = 864e5, dt = s => Date.parse(s + "T00:00:00Z"), iso = t => new Date(t).toISOString().slice(0, 10);
@@ -129,6 +137,59 @@ $("save").onclick = async () => {
   if (error) { $("msg").innerHTML = `<span class="msg bad">לא נשמר: ${esc(error.message)}</span>`; return; }
   S = next; $("msg").innerHTML = '<span class="msg ok">נשמר ✓ יחול מהשיבוץ הבא</span>'; $("last").textContent = `נשמר לאחרונה ב-${new Date().toLocaleString("he-IL")}`;
 };
+const addDays = (s, n) => iso(dt(s) + n * DAY);
+// ---- backup to Excel (1.12): everything that matters, read now and built into one file here in the browser ----
+const DOWS = ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", "ש'"], HRS = [8, 12, 16, 20, 0, 4], POSS = ["ש.ג", "מחפה"];
+const dmy2 = s => s ? dm(s) : "", yes = v => v ? "כן" : "";
+const stamp = s => s ? new Date(s).toLocaleString("he-IL", { day: "numeric", month: "numeric", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+$("bkBtn").onclick = async () => {
+  $("bkBtn").disabled = true; $("bkMsg").textContent = "מכין…";
+  try {
+    const [P, F, E, C, D, B] = await Promise.all([sb.from("published_latest").select("*").order("start_date"), sb.from("fairness").select("*"),
+      sb.from("fairness_events").select("*").order("at"), sb.from("constraints").select("*").order("d1"), sb.from("edits").select("*").order("created_at"), sb.from("boards").select("id,title")]);
+    const err = [P, F, E, C, D, B].find(r => r.error); if (err) throw err.error;
+    const { data: so } = await sb.from("soldiers").select("id,data"); const S = Object.fromEntries((so || []).map(r => [r.id, r.data])), nm = id => (S[id] || {}).n || "";
+    const sheets = [];
+    // the published tables, as the soldiers see them
+    for (const p of P.data) {
+      const tag = `${dm(p.start_date)}–${dm(p.end_date)}`, names = (p.nogad || {})._names || {};
+      const g = [["תאריך", "יום", "עמדה", "08–12", "12–16", "16–20", "20–24", "00–04", "04–08"]];
+      for (let d = p.start_date; d <= p.end_date; d = addDays(d, 1)) for (const pos of POSS) g.push([dmy2(d), DOWS[dow(d)], pos, ...HRS.map(h => {
+        const a = p.assign.find(a => a.k === "g" && a.date === d && a.pos === pos && a.h === h);
+        if (a) return a.cancelled ? "בוטל" : a.who || "(ריק)";
+        return ((p.nogad || {})[d] || {})[pos] && p.nogad[d][pos].includes(h) ? `נגד קשר: ${names[`${d}|${pos}|${h}`] || "(חסר שם)"}` : ""; })]);
+      sheets.push({ name: `שמירות ${tag}`, rows: g, widths: [10, 6, 8, 14, 14, 14, 14, 14, 14] });
+      const ks = {}; for (const a of p.assign.filter(a => a.k === "k")) (ks[a.d1] ||= { a, who: [] }).who.push(a.who || "(ריק)");
+      sheets.push({ name: `מטבחים ${tag}`, widths: [14, 10, 40], rows: [["תאריך", "יום", "תורנים"], ...Object.keys(ks).sort().map(d => { const a = ks[d].a, two = a.d2 && a.d2 !== a.d1;
+        return [two ? `${dm(a.d1)}–${dm(a.d2)}` : dmy2(a.d1), two ? "שישי–שבת" : DOWS[dow(a.d1)], ks[d].who.join(", ")]; })] });
+    }
+    // the fairness table (with the editors' notes: this file is for the editors)
+    const open = E.data.filter(e => e.kind === "debt" && !e.closed_at);
+    sheets.push({ name: "טבלת צדק", widths: [12, 10, 9, 9, 10, 12, 12, 12, 40, 40], rows: [["חייל", "מחלקה", "שמירות", "מטבחים", "מחפה בוטל", "חסר בשמירות", "חסר במטבחים", "אישור 4+", "חובות פתוחים", "הערה"],
+      ...F.data.filter(f => S[f.soldier_id]).sort((a, b) => (S[a.soldier_id].d || "").localeCompare(S[b.soldier_id].d || "") || nm(a.soldier_id).localeCompare(nm(b.soldier_id))).map(f => [nm(f.soldier_id), S[f.soldier_id].d || "", f.bal_g, S[f.soldier_id].exK ? "פטור" : f.bal_k, f.cancelled_mh || "",
+        yes(f.under_g), yes(f.under_k), yes(f.big_ok), open.filter(e => e.soldier_id === f.soldier_id || e.other_id === f.soldier_id).map(e => `${nm(e.soldier_id) || e.who} ← ${nm(e.other_id) || e.other_who}: ${e.amount} ${e.type === "g" ? "שמירות" : "מטבחים"}`).join("; "), f.note || ""])] });
+    const KIND = { debt: "החלפה / חוב", manual: "תיקון ידני", close: "סגירת לוח", debt_closed: "חוב נסגר", convert: "המרה 3:1", left_debt: "חייל עזב עם חוב" };
+    sheets.push({ name: "חובות ויומן צדק", widths: [16, 14, 12, 12, 8, 6, 30, 16, 30, 24], rows: [["מתי", "סוג", "חייל", "מול", "סוג תורנות", "כמה", "הערה", "נסגר", "פרטי סגירה", "על ידי"],
+      ...E.data.map(e => [stamp(e.at), KIND[e.kind] || e.kind, nm(e.soldier_id) || e.who || "", nm(e.other_id) || e.other_who || "", e.type === "g" ? "שמירות" : e.type === "k" ? "מטבחים" : "", e.amount ?? "", e.note || "", stamp(e.closed_at), e.closed_note || "", e.by || ""])] });
+    const TMP = { exK: "פטור זמני ממטבח", exG: "פטור זמני משמירות", pot: "פוטנציאל מופחת", rot: "החלפת סבב" };
+    sheets.push({ name: "חיילים", widths: [12, 10, 6, 8, 6, 8, 8, 8, 8, 10, 12, 12, 50, 30], rows: [["שם", "מחלקה", "מין", "סוג סגירה", "סבב", "פטור מטבח", "פטור שמירות", "מוחרג", "העדפה", "לא עולה", "גיוס", "שחרור", "שינויים זמניים", "הערה"],
+      ...Object.values(S).sort((a, b) => (a.d || "").localeCompare(b.d || "") || a.n.localeCompare(b.n)).map(s => [s.n, s.d || "", s.g === "f" ? "נקבה" : s.g === "m" ? "זכר" : s.g || "", s.rt || "", s.rr || "", yes(s.exK), yes(s.exG), yes(s.harig), yes(s.pref), yes(s.off), dmy2(s.enl), dmy2(s.leave),
+        (s.tmp || []).map(t => `${TMP[t.k] || t.k}${t.t ? ` (${t.t})` : ""}${t.from ? ` ${dm(t.from)}${t.to ? "–" + dm(t.to) : "–"}` : ""}${t.instF ? `, סוגר ${dm(t.instF)}${t.instT ? "–" + dm(t.instT) : ""}` : ""}`).join("; "), s.note || ""])] });
+    const CK = { vac: "חופשה מאושרת", req: "בקשה", pin: "תורנות שנקבעה מראש" };
+    sheets.push({ name: "אילוצים", widths: [12, 18, 10, 10, 8, 8, 30, 30], rows: [["חייל", "סוג", "מ-", "עד", "יציאה", "חזרה", "תורנות", "הערה"],
+      ...C.data.map(c => [nm(c.soldier_id), CK[c.kind] || c.kind, dmy2(c.d1), dmy2(c.d2), c.leave_hm || "", c.return_hm || "", c.slot ? (c.slot.k === "g" ? `${c.slot.pos} ${dm(c.slot.date)} ${c.slot.h}:00` : `מטבח ${dm(c.slot.d1)}`) : "", c.note || ""])] });
+    const EK = { absence: "היעדרות", cancel_mh: "ביטול מחפה", manual: "שינוי ידני", swap: "החלפה בין שני חיילים", extra: "תורנות נוספת" }, bt = Object.fromEntries(B.data.map(b => [b.id, b.title]));
+    const slot = a => a.k === "g" ? `${a.pos} ${dm(a.date)} ${a.h}:00` : `מטבח ${dm(a.d1)}`;
+    sheets.push({ name: "עריכות אחרי פרסום", widths: [16, 22, 16, 12, 16, 60, 12], rows: [["מתי", "לוח", "סוג", "חייל", "סיבה", "השינויים", "בוטל"],
+      ...D.data.map(e => [stamp(e.created_at), bt[e.board_id] || "", EK[e.kind] || e.kind, e.who || "", e.reason || "", (e.changes || []).map(c => `${slot(c.slot)}: ${c.add ? "נוספה ← " : `${c.from || "ריק"} ← `}${c.fair === "cancel_mh" ? "בוטל" : c.to || "ריק"}`).join("; "), stamp(e.reverted_at)])] });
+    const blob = makeXlsx(sheets), a = document.createElement("a"), day = new Date().toISOString().slice(0, 10);
+    a.href = URL.createObjectURL(blob); a.download = `גיבוי טבלת תורנויות ${day}.xlsx`; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    window.__lastBackup = { sheets: sheets.map(s => [s.name, s.rows.length - 1]), size: blob.size };
+    $("bkMsg").innerHTML = `<span class="msg ok">הקובץ ירד ✓ ${sheets.length} גיליונות</span>`;
+  } catch (e) { $("bkMsg").innerHTML = `<span class="msg bad">לא הצליח: ${esc(e.message || e)}</span>`; }
+  $("bkBtn").disabled = false;
+};
+
 draw();
 </script>
 </body>
