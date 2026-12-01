@@ -449,7 +449,7 @@ async function drawMonth() {
     if (c.kind === "pin") { const q = c.slot || {}, d = q.k === "g" ? q.date : q.d1; if (!d || !inR(d)) continue;
       rows.push({ d, n, t: "pin", txt: q.k === "g" ? `${q.pos} ${DOW[dow(q.date)]} ${dm(q.date)} <bdi dir="ltr">${String(q.h).padStart(2, "0")}:00</bdi>` : `מטבח ${DOW[dow(q.d1)]} ${dm(q.d1)}`, id: c.id, note: c.note }); continue; }
     if (!inR(c.d1, c.d2)) continue;
-    const hrs = c.kind === "vac" ? ` · יוצא ${dm(addDays(c.d1, -1))} ${c.leave_hm || set.vac.out}, חוזר ${dm(addDays(c.d2, 1))} ${c.return_hm || ((S[c.soldier_id] || {}).harig ? set.vac.backHarig : set.vac.back)}` : "";
+    const hrs = c.kind === "vac" ? ` · ${(S[c.soldier_id] || {}).g === "f" ? "יוצאת" : "יוצא"} ${dm(addDays(c.d1, -1))} ${c.leave_hm || set.vac.out}, ${(S[c.soldier_id] || {}).g === "f" ? "חוזרת" : "חוזר"} ${dm(addDays(c.d2, 1))} ${c.return_hm || ((S[c.soldier_id] || {}).harig ? set.vac.backHarig : set.vac.back)}` : "";
     rows.push({ d: c.d1, n, t: c.kind, txt: rng(c.d1, c.d2) + hrs, id: c.id, note: c.note }); }
   for (const [id, x] of Object.entries(S)) {
     for (const t of x.tmp || []) {
