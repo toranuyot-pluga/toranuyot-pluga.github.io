@@ -52,6 +52,9 @@ tr.sg td{border-top:2px solid var(--fg)}
 td.c button{width:100%;height:100%;min-height:32px;border:none;border-radius:0;background:transparent;color:var(--muted);font-weight:700;font-size:12px;padding:0}
 td.c button.q{background:var(--pink);color:#000}
 td.c button.n{background:var(--green);color:#000}
+td.c.ng{background:var(--green)} td.c.ng button{min-height:20px;font-size:11px}
+td.c.ng input{width:100%;min-height:0;height:24px;padding:0 3px;border:1px solid #6b8f6b;border-radius:3px;font-size:12px;font-weight:700;text-align:center;background:#fff}
+td.c.ng input.empty{background:#fff4e0;border-color:#e08a00}
 td.c button:hover{outline:2px solid var(--accent);outline-offset:-2px}
 td.cp button{font-size:11px}
 col.d{width:52px} col.w{width:34px} col.p{width:52px} col.cp{width:58px}
@@ -218,9 +221,15 @@ function draw() {
       return `<tr class="${j ? "mh" : "sg"}">${j ? "" : `<td class="dt" rowspan="2">${dm(d)}</td><td class="dw${we ? " we" : ""}" rowspan="2">${DOW[dow(d)]}</td>`}
         <td class="pos">${p}</td>${HOURS.map(h => {
           const st = q.includes(h) ? "q" : n.includes(h) ? "n" : "";
-          return `<td class="c"><button data-d="${d}" data-p="${p}" data-h="${h}" class="${st}" aria-label="${dm(d)} ${p} ${h}">${st === "q" ? "קשר" : st === "n" ? "נגד" : "·"}</button></td>`;
+          const btn = `<button data-d="${d}" data-p="${p}" data-h="${h}" class="${st}" aria-label="${dm(d)} ${p} ${h}">${st === "q" ? "קשר" : st === "n" ? "נגד" : "·"}</button>`;
+          // נגד קשר: the name is typed right in the green cell (Doron, 1.12)
+          if (st === "n") { const k = ngKey(d, p, h), v = (L.nn || {})[k] || "";
+            return `<td class="c ng">${btn}<input data-ng="${k}" list="ngNames" value="${esc(v)}" placeholder="שם" aria-label="שם נגד קשר ${dm(d)} ${p} ${h}" autocomplete="off" class="${v ? "" : "empty"}"></td>`; }
+          return `<td class="c">${btn}</td>`;
         }).join("")}${j ? "" : `<td class="cp" rowspan="2">${i ? `<button class="link" data-cp="${d}">כמו אתמול</button>` : ""}</td>`}</tr>`;
     }).join("")).join("");
+    ngNames();
+    $("gBody").querySelectorAll("[data-ng]").forEach(i => i.oninput = () => { const v = i.value.trim(), N = cur.layout.nn ||= {}; if (v) N[i.dataset.ng] = v; else delete N[i.dataset.ng]; i.classList.toggle("empty", !v); save(); });
   } else {
     const sats = new Set(L.fs.map(f => addDays(f, 1)));
     $("kBody").innerHTML = ds.map(d => {
@@ -329,15 +338,20 @@ async function drawPot() {
 }
 // ---- נגד קשר: always filled by the editor, who gets the names from outside; not in the engine or the fairness table (4.2) ----
 const ngKey = (d, p, h) => `${d}|${p}|${h}`;
+// one shared list of the company's names to pick from (any other name can be typed too)
+async function ngNames() {
+  if (!SOLS) { const { data } = await sb.from("soldiers").select("data"); SOLS = (data || []).map(r => r.data); }
+  let dl = $("ngNames"); if (!dl) { dl = document.createElement("datalist"); dl.id = "ngNames"; document.body.append(dl); }
+  if (!dl.children.length) dl.innerHTML = SOLS.map(x => `<option value="${esc(x.n)}">`).join("");
+}
 function ngSlots() { const N = cur.layout.n || {}, o = []; for (const d of Object.keys(N).sort()) for (const p of Object.keys(N[d])) for (const h of N[d][p]) o.push({ d, p, h }); return o; }
 function drawNg() {
-  const S = ngSlots(), names = cur.layout.nn ||= {};
+  const S = ngSlots(), names = cur.layout.nn ||= {}; ngNames();
   if (!S.length) { $("ngBox").innerHTML = '<h2>נגד קשר</h2><p class="hint">אין משבצות "נגד קשר" בלוח הזה.</p>'; return; }
   const miss = S.filter(s => !(names[ngKey(s.d, s.p, s.h)] || "").trim()).length;
   $("ngBox").innerHTML = `<h2>נגד קשר · שמות</h2><p class="hint">משובץ תמיד ידנית: מקבלים את השמות מבחוץ ומזינים כאן. לא חלק מהמנוע ומטבלת הצדק (4.2). אפשר להקליד כל שם.</p>
     ${miss ? `<div class="msg bad">⚠ חסר שם ב-${miss} משבצות. אפשר לפרסם, אבל זה יוצג כאזהרה בולטת (22.11).</div>` : '<div class="msg" style="background:#e0f2e3;color:#14532d">✓ לכל המשבצות יש שם.</div>'}
     <div class="grid">${S.map(s => `<label>${s.p} ${DOW[dow(s.d)]} ${dm(s.d)} <bdi dir="ltr">${String(s.h).padStart(2, "0")}:00</bdi><input data-ng="${ngKey(s.d, s.p, s.h)}" list="ngNames" value="${esc(names[ngKey(s.d, s.p, s.h)] || "")}" autocomplete="off"></label>`).join("")}</div>
-    <datalist id="ngNames">${(SOLS || []).map(x => `<option value="${esc(x.n)}">`).join("")}</datalist>
     <div class="row"><button class="ghost" id="ngPub">עדכן את השמות גם בטבלה שכבר פורסמה</button><span id="ngMsg"></span></div>`;
   $("ngBox").querySelectorAll("[data-ng]").forEach(i => i.oninput = () => { const v = i.value.trim(); if (v) names[i.dataset.ng] = v; else delete names[i.dataset.ng]; save(); });
   $("ngBox").querySelectorAll("[data-ng]").forEach(i => i.onchange = () => drawNg());
@@ -398,7 +412,7 @@ function showRun(r) {
     <thead><tr><th>תאריך</th><th>יום</th><th>עמדה</th>${["08–12","12–16","16–20","20–24","00–04","04–08"].map(x => `<th><bdi dir="ltr">${x}</bdi></th>`).join("")}</tr></thead><tbody>` +
     ds.map(d => POS.map((p, j) => `<tr class="${j ? "mh" : "sg"}">${j ? "" : `<td class="dt" rowspan="2">${dm(d)}</td><td class="dw${[4,5,6].includes(dow(d)) ? " we" : ""}" rowspan="2">${DOW[dow(d)]}</td>`}<td class="pos">${p}</td>` +
       HOURS.map(hh => { const w = G[d] && G[d][p] && G[d][p][hh]; const n = cur.layout.n[d] && cur.layout.n[d][p] && cur.layout.n[d][p].includes(hh);
-        return `<td style="${w ? "background:#fff;font-weight:700" : n ? "background:var(--green)" : "background:var(--soft)"}">${w ? esc(w) : n ? "נגד" : ""}</td>`; }).join("") + "</tr>").join("")).join("") + "</tbody></table></div>";
+        return `<td style="${w ? "background:#fff;font-weight:700" : n ? "background:var(--green)" : "background:var(--soft)"}">${w ? esc(w) : n ? esc((cur.layout.nn || {})[ngKey(d, p, hh)] || "נגד") : ""}</td>`; }).join("") + "</tr>").join("")).join("") + "</tbody></table></div>";
   h += `<h2 style="margin-top:12px">מטבחים</h2><div class="tw"><table class="kt" aria-label="שיבוץ מטבחים"><colgroup><col class="d"><col class="w"><col></colgroup><thead><tr><th>תאריך</th><th>יום</th><th>תורנים</th></tr></thead><tbody>` +
     Object.keys(K).sort().map(d => `<tr><td class="dt">${dm(d)}${K[d][0].d2 !== d ? `–${dm(K[d][0].d2)}` : ""}</td><td class="dw">${DOW[dow(d)]}${K[d][0].d2 !== d ? "–" + DOW[dow(K[d][0].d2)] : ""}</td><td style="font-weight:700">${K[d].map(a => esc(a.who)).join(" · ")}</td></tr>`).join("") + "</tbody></table></div>";
   h += `<h2 style="margin-top:12px">כמה קיבל כל חייל</h2><div class="tw"><table aria-label="ספירה לפי חייל"><thead><tr><th>חייל</th><th>שמירות</th><th>יעד שמירות</th><th>מטבחים</th><th>יעד מטבחים</th></tr></thead><tbody>` +
