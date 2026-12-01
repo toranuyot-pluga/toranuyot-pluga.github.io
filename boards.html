@@ -786,9 +786,11 @@ function openFix(it) {
     box.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => openFix({ t: "slot", i: +b.dataset.pick }));
     $("fxNo").onclick = () => box.innerHTML = ""; box.scrollIntoView({ block: "nearest" }); return;
   }
-  const i = it.i, a = A[i], R = PUB.rules.candidates(a, A, a.who), free = R.filter(c => !c.w), exc = R.filter(c => c.w);
+  const i = it.i, a = A[i], DC = Object.fromEntries(draftCounts().map(c => [c.n, c]));
+  const over = n => { const c = DC[n]; if (!c || !c.target) return false; return a.k === "g" ? c.target.g != null && c.g + 1 > c.target.g : c.target.k && c.k + 1 > c.target.k[1]; };
+  const R = PUB.rules.candidates(a, A, a.who).map(c => ({ ...c, ov: over(c.x.n) })), free = R.filter(c => !c.w).sort((p, q) => (p.ov ? 1 : 0) - (q.ov ? 1 : 0)), exc = R.filter(c => c.w);
   box.innerHTML = `<div class="card" style="background:#f8fafc"><h3>תיקון שיבוץ · ${esc(slotPlain(a))}${a.who ? ` · עכשיו: ${esc(a.who)}` : ""}</h3>
-    ${free.length ? `<p class="hint">פנויים (ההוגן ביותר ראשון: מאזן, עומס ב-4 הימים מסביב, תורנויות בטבלה):</p><div class="row">${free.slice(0, 10).map(c => `<button class="ghost" data-to="${esc(c.x.n)}">${esc(c.x.n)} <span class="hint">(${c.bal > 0 ? "+" : ""}${c.bal})</span></button>`).join("")}</div>` : '<p class="msg warn">אין אף חייל פנוי בלי חריגה.</p>'}
+    ${free.length ? `<p class="hint">פנויים (ההוגן ביותר ראשון: מאזן, עומס ב-4 הימים מסביב, תורנויות בטבלה):</p><div class="row">${free.slice(0, 10).map(c => `<button class="ghost" data-to="${esc(c.x.n)}">${esc(c.x.n)} <span class="hint">(${c.bal > 0 ? "+" : ""}${c.bal}${c.ov ? ", מעל הפוטנציאל" : ""})</span></button>`).join("")}</div>` : '<p class="msg warn">אין אף חייל פנוי בלי חריגה.</p>'}
     ${exc.length ? `<details><summary class="hint">אפשר רק עם חריגה (${exc.length})</summary><ul class="mon">${exc.map(c => `<li><span>${esc(c.x.n)} · <span class="hint">${esc(c.w)}</span></span><button class="link" data-to="${esc(c.x.n)}" data-exc="1">שבץ בכל זאת</button></li>`).join("")}</ul></details>` : ""}
     <label>או הקלדת שם<input id="fxName" list="ngNames" autocomplete="off"></label><div id="fxMsg"></div>
     <div class="row"><button id="fxType">שבץ</button><button class="ghost" id="fxNo">סגור בלי לשנות</button></div></div>`;
@@ -817,7 +819,7 @@ async function publish(r, C) {
   if (big.length) { box.innerHTML = `<div class="msg bad">🚨 אי אפשר לפרסם: יתרה של 4 ומעלה שלא אושרה (2.4): ${big.map(esc).join(", ")}. אשר במסך "טבלת צדק" ונסה שוב.</div>`; return; }
   const n = C.severe.length + C.warn.length + (C.ng.length ? 1 : 0);
   box.innerHTML = `<div class="card" style="margin-top:8px"><h2>לפרסם את "${esc(cur.title)}" לכולם?</h2>
-    ${n ? `<div class="msg ${C.severe.length ? "bad" : "warn"}">נשארו ${n} אזהרות${C.severe.length ? `, מתוכן ${C.severe.length} חמורות` : ""}. אפשר לפרסם גם כך (22.11).</div>` : '<div class="msg ok">✓ אין אזהרות.</div>'}
+    ${n ? `<div class="msg ${C.severe.length ? "bad" : "warn"}">${n === 1 ? `נשארה אזהרה אחת${C.severe.length ? ", והיא חמורה" : ""}` : `נשארו ${n} אזהרות${C.severe.length ? `, מתוכן ${C.severe.length} חמורות` : ""}`}. אפשר לפרסם גם כך (22.11).</div>` : '<div class="msg ok">✓ אין אזהרות.</div>'}
     <p>אחרי הפרסום הטבלה מופיעה מיד בקישור הקבוע, <bdi dir="ltr"><b>toranuyot-pluga.github.io/view.html</b></bdi>. לא צריך לשלוח קישור חדש. גם טבלת הצדק מתפרסמת, בלי ההערות החופשיות.</p>
     <div class="row"><button id="pubYes">פרסם לכולם</button><button class="ghost" id="pubNo">עוד לא</button></div><div id="pubMsg"></div></div>`;
   $("pubNo").onclick = () => box.innerHTML = "";
