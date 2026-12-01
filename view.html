@@ -232,7 +232,31 @@ document.addEventListener("click", e => {
 $("q").addEventListener("input", () => { const v = $("q").value.trim(); const names = [...$("names").options].map(o => o.value);
   who = names.includes(v) ? v : (names.filter(n => n.startsWith(v)).length === 1 && v ? names.find(n => n.startsWith(v)) : ""); drawMine(); drawView(); });
 
+// a name with a compliment in the search box (Doron, 19.11): a different one on each load, only for soldiers in the table shown.
+// Tapping the box clears it. The list and the male/female wording are in מחמאות_לחיפוש.md (written by Claude, approved by Doron).
+const PRAISE = {
+  "עידן": ["עידן המטריף", "עידן שמשמרות לילה מפחדות ממנו"], "עמית": ["עמית האלוף", "עמית שאפילו הקפה מתייצב בשבילו"],
+  "אופיר": ["אופיר מכונת הש.ג", "אופיר הבלתי נשכח"], "יעקב": ["יעקב האגדי", "יעקב, הרס\"פ של המחר ⭐"],
+  "אבישי": ["אבישי, אזרח בהתהוות 😎", "אבישי הנצחי"], "נופר": ["נופר המדהימה", "נופר שמאירה את הש.ג"],
+  "אופל": ["אופל התותחית", "אופל שהמטבח מתגעגע אליה"], "אריקה": ["אריקה הבלתי ניתנת לעצירה", "אריקה מלכת השמירות 👑"],
+  "הילה": ["הילה המופלאה", "הילה עם החיוך של ארבע בבוקר"], "לינוי": ["לינוי הגאונה", "לינוי שמחזיקה את קצ\"ק על הכתפיים"],
+  "ליאן": ["ליאן החזקה", "ליאן שכולם מחכים לה 💛"], "מישל": ["מישל הכוכבת", "מישל המהממת"],
+  "נגה": ["נגה הקוסמת", "נגה שמנהלת את המ\"פ בלי להזיע"], "אביב": ["אביב הבלתי מנוצח", "אביב שמביא אביב לכל משמרת 🌸"],
+  "ליאור": ["ליאור הקורן", "ליאור שהלילה נהיה בהיר כשהוא בש.ג 💡"], "נבו": ["נבו המלך", "נבו, פנסיונר של כבוד 🏖️"],
+  "ויקטוריה": ["ויקטוריה המנצחת", "ויקטוריה, ניצחון בכל משמרת 🏆"], "מילאנה": ["מילאנה האופנתית", "מילאנה שהופכת מדים לסטייל"],
+  "אמילי": ["אמילי המבריקה", "אמילי שמתקנת הכול חוץ מהשעה 4 בבוקר 🔧"], "ניצן": ["ניצן הניצחית", "ניצן שעושה שמירות כמו ספורט אולימפי 🥇"]
+};
+const PLAIN = $("q").placeholder;
+function praise() {
+  const inTable = new Set((cur ? cur.assign : []).map(a => a.who).filter(Boolean)), pool = Object.keys(PRAISE).filter(n => inTable.has(n));
+  if (!pool.length) return;
+  const n = pool[Math.floor(Math.random() * pool.length)], p = PRAISE[n][Math.floor(Math.random() * 2)];
+  $("q").placeholder = `🔍 ${p}`;
+}
+$("q").addEventListener("focus", () => { $("q").placeholder = PLAIN; });
+
 try { await refresh(true); } catch (e) { $("boot").textContent = "שגיאה בטעינה. נסה/י לרענן."; throw e; }
+praise();
 $("boot").hidden = true; $("app").hidden = false;
 // a newly published version reaches pages that are already open, by itself (22.11)
 setInterval(() => refresh(false).catch(() => {}), 60000);
