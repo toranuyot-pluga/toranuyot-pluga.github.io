@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<script src="./js/display.js?v=20261201g"></script>
+<script src="./js/display.js?v=20261201h"></script>
 <title>לוחות הרס"ר – טבלת תורנויות</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
 <style>
@@ -202,8 +202,9 @@ bdi{unicode-bidi:isolate}
 </div>
 
 <script type="module">
-import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261201g";
-import { readBoard, toLayout } from "./js/readboard.js?v=20261201g";
+import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261201h";
+import { makeRules, slotPlain, isHard, span } from "./js/rules.js?v=20261201h";
+import { readBoard, toLayout } from "./js/readboard.js?v=20261201h";
 const $ = id => document.getElementById(id);
 const HOURS = [8, 12, 16, 20, 0, 4], POS = ["ש.ג", "מחפה"], DOW = ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", "ש'"];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -698,58 +699,127 @@ $("runBtn").onclick = async () => {
   $("runMsg").innerHTML = error ? `<span class="msg bad">לא נשלח: ${esc(error.message)}</span>` : "נשלח. הסטטוס מתעדכן לבד.";
   shown = null; drawRuns();
 };
-function showRun(r) {
+// ---- the run's result and publishing (5.1, 22–23.11): a check list, "עבור לתיקון" that fixes in place, a preview, and "פרסם לכולם".
+// The engine's result is a draft; fixes go into a copy of it (saved with the board), and that copy is what gets published.
+let PUB = null;
+const clone = o => JSON.parse(JSON.stringify(o));
+async function showRun(r) {
   shown = r.id; const R = r.result; if (!R) return;
-  const ds = days(cur.start_date, cur.end_date), G = {}, K = {};
-  R.assign.forEach(a => { if (a.k === "g") ((G[a.date] ||= {})[a.pos] ||= {})[a.h] = a.who; else (K[a.d1] ||= []).push(a); });
-  const c = R.checks;
-  let h = `<div class="card"><h2>תוצאת השיבוץ · ${hm(r.finished_at)}</h2>
-    <div class="totals">${c.hard ? `🚨 ${c.hard} בעיות קשיחות` : "✓ אין בעיות קשיחות"} · ⚠ ${c.rank2} "רק אם אין ברירה" · ${c.overlaps.length} חפיפות במחלקה · ${c.sameDay} פעמים שני חיילים ממחלקה באותו יום · ${c.nocall} חלונות בלי כונן במחלקה${c.reqMiss ? ` · ${c.reqMiss.length} בקשות שלא כובדו` : ""}${c.pins != null ? ` · ${c.pins} תורנויות שנקבעו מראש` : ""}</div>
-    ${c.pinBad && c.pinBad.length ? `<div class="msg bad">🚨 תורנות שנקבעה מראש סותרת אילוץ קשיח: ${c.pinBad.map(([n, s]) => esc(n) + " " + slotTxt(R.assign[s])).join(", ")}. תקן במסך "אילוצי חיילים".</div>` : ""}
-    ${c.reqMiss && c.reqMiss.length ? `<div class="msg" style="background:#fff1cc;color:#633900">⚠ בקשות שלא כובדו: ${c.reqMiss.map(([n, s]) => esc(n) + " " + slotTxt(R.assign[s])).join(", ")}</div>` : ""}
-    ${(() => { const big = R.counts.filter(x => x.base && x.target && Math.abs(x.target.g - x.base.g) >= 4 || (x.base && x.base.k && Math.abs(x.target.k[0] - x.base.k[0]) >= 4)); return big.length ? `<div class="msg bad">⚠ יתרה של 4 ומעלה (דורשת אישור רס"פ, 2.4): ${big.map(x => esc(x.n)).join(", ")}. בדוק במסך "טבלת צדק".</div>` : ""; })()}
-    <p class="hint">זו טיוטה לבדיקה בלבד. היא לא מתפרסמת לחיילים. עריכה, אישור ופרסום ייתווספו בשלבים הבאים.</p>
-    <div class="row"><button id="pubBtn">פרסם לחיילים</button><button class="ghost" id="closeBtn">סגירת לוח: עדכון טבלת הצדק לפי השיבוץ הזה</button></div>
+  const [s, c, f] = await Promise.all([sb.from("soldiers").select("id,data"), sb.from("constraints").select("*"), sb.from("fairness").select("*")]);
+  const SOL = (s.data || []).map(x => ({ id: x.id, ...x.data })), FAIR = Object.fromEntries((f.data || []).map(x => [x.soldier_id, x]));
+  const D = cur.layout.draft && cur.layout.draft.run === r.id ? cur.layout.draft : { run: r.id, assign: clone(R.assign), fixes: [] };
+  PUB = { r, A: D.assign, fixes: D.fixes, SOL, byName: n => SOL.find(x => x.n === n), rules: makeRules({ SOL, CON: c.data || [], SET: SET || await getSettings(), FAIR }), fair: f.data || [] };
+  drawPub();
+}
+function saveDraft() { cur.layout.draft = { run: PUB.r.id, assign: PUB.A, fixes: PUB.fixes }; save(); }
+// counts per soldier in the draft (for the warnings and for closing the board)
+function draftCounts() {
+  return PUB.r.result.counts.map(c => ({ ...c, g: PUB.A.filter(a => a.k === "g" && a.who === c.n).length, k: PUB.A.filter(a => a.k === "k" && a.who === c.n).length }));
+}
+// the check list (5.1): severe in red, then warnings; an empty "נגד קשר" stands out on top
+function checks() {
+  const A = PUB.A, R = PUB.rules, out = { ng: ngSlots().filter(s => !((cur.layout.nn || {})[ngKey(s.d, s.p, s.h)] || "").trim()), severe: [], warn: [] };
+  A.forEach((a, i) => {
+    if (!a.who) { if (!a.cancelled) out.severe.push({ t: "empty", i, txt: `${slotPlain(a)}: משבצת של הפלוגה בלי שם` }); return; }
+    const x = PUB.byName(a.who), w = R.why(x, a, A, a);
+    if (w && isHard(w)) out.severe.push({ t: "hard", i, txt: `${slotPlain(a)} · ${a.who}: ${w}` });
+    else if (w) out.warn.push({ t: "rest", i, txt: `${slotPlain(a)} · ${a.who}: ${w}` });
+    if (x && R.request(x, a)) out.warn.push({ t: "req", i, txt: `${slotPlain(a)} · ${a.who}: בקשה שלא כובדה` });
+  });
+  for (const c of draftCounts()) { const t = c.target || {};
+    if (t.g != null && c.g > t.g) out.warn.push({ t: "over", n: c.n, k: "g", txt: `${c.n}: ${c.g} שמירות, מעל הפוטנציאל (${t.g})` });
+    if (t.k && c.k > t.k[1]) out.warn.push({ t: "over", n: c.n, k: "k", txt: `${c.n}: ${c.k} מטבחים, מעל הפוטנציאל (${t.k[1]})` }); }
+  return out;
+}
+function drawPub() {
+  const r = PUB.r, R = r.result, A = PUB.A, C = checks(), fixed = new Set(PUB.fixes.map(x => x.i)), ds = days(cur.start_date, cur.end_date);
+  const row = (it, sev) => `<li><span>${sev ? "⛔" : "⚠"} ${esc(it.txt)}</span><button class="link" data-fix="${esc(JSON.stringify(it))}">עבור לתיקון</button></li>`;
+  let h = `<div class="card"><h2>בדיקה לפני פרסום · שיבוץ מ-${hm(r.finished_at)}</h2>
+    <p class="hint">זו טיוטה. החיילים לא רואים אותה עד "פרסם לכולם". תיקונים כאן נשמרים בטיוטה, ואחרי כל תיקון הבדיקה רצה מחדש.</p>
+    ${C.ng.length ? `<div class="msg" style="background:#ffe0b2;color:#7a3e00;font-size:1.02rem">⚠ "נגד קשר" ריק ב-${C.ng.length} משבצות: ${C.ng.map(s => `${dm(s.d)} ${s.p} ${String(s.h).padStart(2, "0")}:00`).join(", ")} <button class="link" data-fix='{"t":"ng"}'>עבור לתיקון</button></div>` : ""}
+    ${C.severe.length ? `<div class="msg bad">אזהרות חמורות (${C.severe.length})<ul class="mon">${C.severe.map(x => row(x, 1)).join("")}</ul></div>` : ""}
+    ${C.warn.length ? `<div class="msg warn">אזהרות (${C.warn.length})<ul class="mon">${C.warn.map(x => row(x, 0)).join("")}</ul></div>` : ""}
+    ${!C.ng.length && !C.severe.length && !C.warn.length ? '<div class="msg ok">✓ אין אזהרות.</div>' : ""}
+    <div id="fixBox"></div>
+    ${PUB.fixes.length ? `<h3>תיקונים בטיוטה (${PUB.fixes.length})</h3><ul class="mon">${PUB.fixes.map((x, k) => `<li><span>${esc(slotPlain(A[x.i]))}: ${esc(x.from || "ריק")} ← <b>${esc(x.to)}</b></span><button class="link" data-unfix="${k}" style="color:var(--bad)">בטל את התיקון</button></li>`).join("")}</ul>` : ""}
+    <div class="row"><button id="pubBtn">פרסם לכולם</button><button class="ghost" id="closeBtn">סגירת לוח: עדכון טבלת הצדק לפי השיבוץ הזה</button></div>
     <div id="pubBox"></div><div id="closeBox"></div></div>`;
-  h += `<div class="tw"><table aria-label="שיבוץ שמירות"><colgroup><col class="d"><col class="w"><col class="p"><col><col><col><col><col><col></colgroup>
+  // the preview (5.1): an empty slot in red, a missing "נגד קשר" in orange, a fixed slot in yellow (editor only)
+  const G = {}, K = {}; A.forEach((a, i) => { if (a.k === "g") ((G[a.date] ||= {})[a.pos] ||= {})[a.h] = { a, i }; else (K[a.d1] ||= []).push({ a, i }); });
+  h += `<h2 style="margin-top:12px">תצוגה מקדימה</h2><div class="tw"><table aria-label="שיבוץ שמירות"><colgroup><col class="d"><col class="w"><col class="p"><col><col><col><col><col><col></colgroup>
     <thead><tr><th>תאריך</th><th>יום</th><th>עמדה</th>${["08–12","12–16","16–20","20–24","00–04","04–08"].map(x => `<th><bdi dir="ltr">${x}</bdi></th>`).join("")}</tr></thead><tbody>` +
     ds.map(d => POS.map((p, j) => `<tr class="${j ? "mh" : "sg"}">${j ? "" : `<td class="dt" rowspan="2">${dm(d)}</td><td class="dw${[4,5,6].includes(dow(d)) ? " we" : ""}" rowspan="2">${DOW[dow(d)]}</td>`}<td class="pos">${p}</td>` +
-      HOURS.map(hh => { const w = G[d] && G[d][p] && G[d][p][hh]; const n = cur.layout.n[d] && cur.layout.n[d][p] && cur.layout.n[d][p].includes(hh);
-        return `<td style="${w ? "background:#fff;font-weight:700" : n ? "background:var(--green)" : "background:var(--soft)"}">${w ? esc(w) : n ? esc((cur.layout.nn || {})[ngKey(d, p, hh)] || "נגד") : ""}</td>`; }).join("") + "</tr>").join("")).join("") + "</tbody></table></div>";
+      HOURS.map(hr => { const e = G[d] && G[d][p] && G[d][p][hr], n = cur.layout.n[d] && cur.layout.n[d][p] && cur.layout.n[d][p].includes(hr), nm = (cur.layout.nn || {})[ngKey(d, p, hr)];
+        if (e) return `<td style="${!e.a.who ? "background:#f8b4b4;color:#7a1015" : fixed.has(e.i) ? "background:#ffd966" : "background:#fff"};font-weight:700">${e.a.who ? esc(e.a.who) : "—"}</td>`;
+        return n ? `<td style="background:${nm ? "var(--green)" : "#ffcc80"}">${esc(nm || "נגד ?")}</td>` : '<td style="background:var(--soft)"></td>'; }).join("") + "</tr>").join("")).join("") + "</tbody></table></div>";
   h += `<h2 style="margin-top:12px">מטבחים</h2><div class="tw"><table class="kt" aria-label="שיבוץ מטבחים"><colgroup><col class="d"><col class="w"><col></colgroup><thead><tr><th>תאריך</th><th>יום</th><th>תורנים</th></tr></thead><tbody>` +
-    Object.keys(K).sort().map(d => `<tr><td class="dt">${dm(d)}${K[d][0].d2 !== d ? `–${dm(K[d][0].d2)}` : ""}</td><td class="dw">${DOW[dow(d)]}${K[d][0].d2 !== d ? "–" + DOW[dow(K[d][0].d2)] : ""}</td><td style="font-weight:700">${K[d].map(a => esc(a.who)).join(" · ")}</td></tr>`).join("") + "</tbody></table></div>";
+    Object.keys(K).sort().map(d => { const L = K[d], two = L[0].a.d2 && L[0].a.d2 !== d; return `<tr><td class="dt">${dm(d)}${two ? `–${dm(L[0].a.d2)}` : ""}</td><td class="dw">${DOW[dow(d)]}${two ? "–" + DOW[dow(L[0].a.d2)] : ""}</td><td style="font-weight:700">${L.map(e => `<span style="${!e.a.who ? "background:#f8b4b4;color:#7a1015" : fixed.has(e.i) ? "background:#ffd966" : ""};padding:0 4px;border-radius:4px">${e.a.who ? esc(e.a.who) : "—"}</span>`).join(" · ")}</td></tr>`; }).join("") + "</tbody></table></div>";
   h += `<h2 style="margin-top:12px">כמה קיבל כל חייל</h2><div class="tw"><table aria-label="ספירה לפי חייל"><thead><tr><th>חייל</th><th>שמירות</th><th>יעד שמירות</th><th>מטבחים</th><th>יעד מטבחים</th></tr></thead><tbody>` +
-    R.counts.map(x => { const t = x.target || {}; const offG = t.g != null && x.g !== t.g, offK = t.k && (x.k < t.k[0] || x.k > t.k[1]);
+    draftCounts().map(x => { const t = x.target || {}; const offG = t.g != null && x.g !== t.g, offK = t.k && (x.k < t.k[0] || x.k > t.k[1]);
       return `<tr><td style="font-weight:700">${esc(x.n)}</td><td style="${offG ? "color:var(--bad);font-weight:700" : ""}">${x.g}</td><td>${t.g ?? "—"}</td><td style="${offK ? "color:var(--bad);font-weight:700" : ""}">${x.k}</td><td>${t.k ? (t.k[0] === t.k[1] ? t.k[0] : `${t.k[0]}–${t.k[1]}`) : "פטור"}</td></tr>`; }).join("") + "</tbody></table></div>";
   $("runView").innerHTML = h;
+  $("runView").querySelectorAll("[data-fix]").forEach(b => b.onclick = () => openFix(JSON.parse(b.dataset.fix)));
+  $("runView").querySelectorAll("[data-unfix]").forEach(b => b.onclick = () => { const x = PUB.fixes[+b.dataset.unfix];
+    if (PUB.A[x.i].who === x.to) PUB.A[x.i].who = x.from; PUB.fixes.splice(+b.dataset.unfix, 1); saveDraft(); drawPub(); });
   $("closeBtn").onclick = () => closeBoard(r);
-  $("pubBtn").onclick = () => publish(r);
+  $("pubBtn").onclick = () => publish(r, C);
 }
-
-// "פרסם לחיילים": the same link always shows the latest published version (5.1). Only warnings, except a balance of 4+
-// that was not approved, which blocks publishing until approval (2.4, 15.11).
-async function publish(r) {
-  const box = $("pubBox"), R = r.result;
+// "עבור לתיקון" (23.11): a slot → free soldiers first, then those only possible with an exception (and why); a name can be typed,
+// and an exception needs one more click. Above the potential or short rest → first which duty to change. "נגד קשר" → a name per day.
+function openFix(it) {
+  const box = $("fixBox"), A = PUB.A;
+  if (it.t === "ng") {
+    const S = ngSlots().filter(s => !((cur.layout.nn || {})[ngKey(s.d, s.p, s.h)] || "").trim());
+    box.innerHTML = `<div class="card" style="background:#f8fafc"><h3>מילוי נגד קשר</h3><p class="hint">מוצגים רק הימים שחסרים. אפשר למלא חלק.</p>
+      ${S.map(s => `<label>${s.p} ${DOW[dow(s.d)]} ${dm(s.d)} <bdi dir="ltr">${String(s.h).padStart(2, "0")}:00</bdi><input data-ngf="${ngKey(s.d, s.p, s.h)}" list="ngNames" autocomplete="off"></label>`).join("")}
+      <div class="row"><button id="ngSave">שמור</button><button class="ghost" id="fxNo">סגור בלי לשנות</button></div></div>`;
+    ngNames();
+    $("ngSave").onclick = () => { box.querySelectorAll("[data-ngf]").forEach(i => { const v = i.value.trim(); if (v) (cur.layout.nn ||= {})[i.dataset.ngf] = v; }); save(); drawPub(); };
+    $("fxNo").onclick = () => box.innerHTML = ""; box.scrollIntoView({ block: "nearest" }); return;
+  }
+  // which duty: for over-potential, one of the soldier's duties of that kind; for short rest, this one or the one it clashes with
+  if (it.t === "over" || (it.t === "rest" && it.pick == null)) {
+    const L = it.t === "over" ? A.map((a, i) => ({ a, i })).filter(e => e.a.who === it.n && e.a.k === it.k)
+      : [{ a: A[it.i], i: it.i }, ...A.map((a, i) => ({ a, i })).filter(e => e.i !== it.i && e.a.who === A[it.i].who && Math.abs(span(e.a)[0] - span(A[it.i])[0]) < 864e5)];
+    box.innerHTML = `<div class="card" style="background:#f8fafc"><h3>איזו תורנות להחליף?</h3><ul class="mon">${L.map(e => `<li><span>${esc(slotPlain(e.a))} · ${esc(e.a.who)}</span><button class="link" data-pick="${e.i}">בחר</button></li>`).join("")}</ul>
+      <div class="row"><button class="ghost" id="fxNo">סגור בלי לשנות</button></div></div>`;
+    box.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => openFix({ t: "slot", i: +b.dataset.pick }));
+    $("fxNo").onclick = () => box.innerHTML = ""; box.scrollIntoView({ block: "nearest" }); return;
+  }
+  const i = it.i, a = A[i], R = PUB.rules.candidates(a, A, a.who), free = R.filter(c => !c.w), exc = R.filter(c => c.w);
+  box.innerHTML = `<div class="card" style="background:#f8fafc"><h3>תיקון שיבוץ · ${esc(slotPlain(a))}${a.who ? ` · עכשיו: ${esc(a.who)}` : ""}</h3>
+    ${free.length ? `<p class="hint">פנויים (ההוגן ביותר ראשון: מאזן, עומס ב-4 הימים מסביב, תורנויות בטבלה):</p><div class="row">${free.slice(0, 10).map(c => `<button class="ghost" data-to="${esc(c.x.n)}">${esc(c.x.n)} <span class="hint">(${c.bal > 0 ? "+" : ""}${c.bal})</span></button>`).join("")}</div>` : '<p class="msg warn">אין אף חייל פנוי בלי חריגה.</p>'}
+    ${exc.length ? `<details><summary class="hint">אפשר רק עם חריגה (${exc.length})</summary><ul class="mon">${exc.map(c => `<li><span>${esc(c.x.n)} · <span class="hint">${esc(c.w)}</span></span><button class="link" data-to="${esc(c.x.n)}" data-exc="1">שבץ בכל זאת</button></li>`).join("")}</ul></details>` : ""}
+    <label>או הקלדת שם<input id="fxName" list="ngNames" autocomplete="off"></label><div id="fxMsg"></div>
+    <div class="row"><button id="fxType">שבץ</button><button class="ghost" id="fxNo">סגור בלי לשנות</button></div></div>`;
+  ngNames();
+  const apply = (name, sure) => {
+    const x = PUB.byName(name); if (!x) { $("fxMsg").innerHTML = '<div class="msg bad">השם לא נמצא ברשימת החיילים.</div>'; return; }
+    if (name === a.who) { $("fxMsg").innerHTML = '<div class="msg bad">החייל הזה כבר משובץ כאן.</div>'; return; }
+    const w = PUB.rules.why(x, a, A.map((b, k) => k === i ? { ...b, who: null } : b));
+    if (w && !sure) { $("fxMsg").innerHTML = `<div class="msg warn">${esc(name)}: ${esc(w)}. <button class="link" id="fxSure">שבץ בכל זאת</button></div>`; $("fxSure").onclick = () => apply(name, true); return; }
+    PUB.fixes.push({ i, from: a.who || null, to: name }); a.who = name; saveDraft(); drawPub();
+  };
+  box.querySelectorAll("[data-to]").forEach(b => b.onclick = () => { if (b.dataset.exc && b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "בטוח? לחץ שוב"; return; } apply(b.dataset.to, !!b.dataset.exc); });
+  $("fxType").onclick = () => apply($("fxName").value.trim(), false);
+  $("fxNo").onclick = () => box.innerHTML = ""; box.scrollIntoView({ block: "nearest" });
+}
+// "פרסם לכולם" is always available; before it, a confirmation that says how many warnings are left and how many are severe (5.1).
+// Two things still block: a duty fixed in advance against a hard constraint (24.11), and a balance of 4+ not approved (2.4).
+async function publish(r, C) {
+  const box = $("pubBox"), A = PUB.A;
   const [sol, f, ev] = await Promise.all([sb.from("soldiers").select("id,data"), sb.from("fairness").select("*"),
     sb.from("fairness_events").select("soldier_id,other_id,who,other_who,type,amount").eq("kind", "debt").is("closed_at", null)]);
   if (sol.error || f.error || ev.error) { box.innerHTML = `<div class="msg bad">${esc((sol.error || f.error || ev.error).message)}</div>`; return; }
   const S = Object.fromEntries(sol.data.map(x => [x.id, x.data]));
   const big = f.data.filter(x => S[x.soldier_id] && !S[x.soldier_id].off && (Math.abs(x.bal_g) >= 4 || Math.abs(x.bal_k) >= 4) && !x.big_ok).map(x => S[x.soldier_id].n);
-  const warn = [], ngMiss = ngSlots().filter(s => !((cur.layout.nn || {})[ngKey(s.d, s.p, s.h)] || "").trim());
-  if (R.checks.hard) warn.push(`🚨 ${R.checks.hard} בעיות קשיחות (משבצת שאי אפשר לשבץ בה את החייל)`);
-  if (R.checks.rank2) warn.push(`⚠ ${R.checks.rank2} שיבוצים ב"רק אם אין ברירה"`);
-  const unassigned = R.assign.filter(a => !a.who).length; if (unassigned) warn.push(`🚨 ${unassigned} משבצות בלי שם`);
-  if (R.checks.pinBad && R.checks.pinBad.length) { box.innerHTML = `<div class="msg bad">אי אפשר לפרסם: תורנות שנקבעה מראש סותרת אילוץ קשיח (25.11). תקן במסך "אילוצי חיילים" והפעל שיבוץ מחדש.</div>`; return; }
-  if (R.checks.reqMiss && R.checks.reqMiss.length) warn.push(`⚠ ${R.checks.reqMiss.length} בקשות שלא כובדו`);
-  if (big.length) {
-    box.innerHTML = `<div class="msg bad">אי אפשר לפרסם: יתרה של 4 ומעלה שלא אושרה (2.4): ${big.map(esc).join(", ")}. אשר במסך "טבלת צדק" ונסה שוב.</div>`; return;
-  }
-  box.innerHTML = `<div class="card" style="margin-top:8px"><h2>פרסום לחיילים</h2>
-    ${ngMiss.length ? `<div class="msg" style="background:#ffe0b2;color:#7a3e00;font-size:1.05rem">⚠ נגד קשר ריק ב-${ngMiss.length} משבצות: ${ngMiss.map(s => `${dm(s.d)} ${s.p} ${String(s.h).padStart(2, "0")}:00`).join(", ")}. אפשר להשלים בתיבה "נגד קשר · שמות" למעלה.</div>` : ""}
-    <p>החיילים יראו את הטבלה הזו בקישור הקבוע: <bdi dir="ltr"><b>toranuyot-pluga.github.io/view.html</b></bdi>. מי שהדף פתוח אצלו יקבל את העדכון לבד.</p>
-    ${warn.length ? `<div class="msg bad">${warn.join("<br>")}<br>אפשר לפרסם גם עם אזהרות (22.11).</div>` : '<div class="msg" style="background:#e0f2e3;color:#14532d">✓ אין אזהרות.</div>'}
-    <p class="hint">גם טבלת הצדק תתפרסם, כמו שהיא עכשיו: ציונים וחובות, בלי ההערות החופשיות.</p>
-    <div class="row"><button id="pubYes">כן, פרסם</button><button class="ghost" id="pubNo">ביטול</button></div><div id="pubMsg"></div></div>`;
+  if (r.result.checks.pinBad && r.result.checks.pinBad.length) { box.innerHTML = `<div class="msg bad">🚨 אי אפשר לפרסם: תורנות שנקבעה מראש סותרת אילוץ קשיח (24.11). תקן בשלב 3 והפעל שיבוץ מחדש.</div>`; return; }
+  if (big.length) { box.innerHTML = `<div class="msg bad">🚨 אי אפשר לפרסם: יתרה של 4 ומעלה שלא אושרה (2.4): ${big.map(esc).join(", ")}. אשר במסך "טבלת צדק" ונסה שוב.</div>`; return; }
+  const n = C.severe.length + C.warn.length + (C.ng.length ? 1 : 0);
+  box.innerHTML = `<div class="card" style="margin-top:8px"><h2>לפרסם את "${esc(cur.title)}" לכולם?</h2>
+    ${n ? `<div class="msg ${C.severe.length ? "bad" : "warn"}">נשארו ${n} אזהרות${C.severe.length ? `, מתוכן ${C.severe.length} חמורות` : ""}. אפשר לפרסם גם כך (22.11).</div>` : '<div class="msg ok">✓ אין אזהרות.</div>'}
+    <p>אחרי הפרסום הטבלה מופיעה מיד בקישור הקבוע, <bdi dir="ltr"><b>toranuyot-pluga.github.io/view.html</b></bdi>. לא צריך לשלוח קישור חדש. גם טבלת הצדק מתפרסמת, בלי ההערות החופשיות.</p>
+    <div class="row"><button id="pubYes">פרסם לכולם</button><button class="ghost" id="pubNo">עוד לא</button></div><div id="pubMsg"></div></div>`;
   $("pubNo").onclick = () => box.innerHTML = "";
   $("pubYes").onclick = async () => {
     $("pubYes").disabled = true;
@@ -757,18 +827,20 @@ async function publish(r) {
         g: x.bal_g, k: x.bal_k, under_g: x.under_g, under_k: x.under_k, cancelled_mh: x.cancelled_mh, extra_k: x.extra_k })),
       debts: ev.data.map(e => ({ from: (S[e.soldier_id] || {}).n || e.who, to: (S[e.other_id] || {}).n || e.other_who, type: e.type, amount: e.amount })) };
     const { error } = await sb.from("publications").insert({ board_id: cur.id, title: cur.title, start_date: cur.start_date, end_date: cur.end_date,
-      assign: R.assign, nogad: ngPayload(), fairness, run_id: r.id });
+      assign: A, nogad: ngPayload(), fairness, run_id: r.id });
     if (error) { $("pubMsg").innerHTML = `<div class="msg bad">לא פורסם: ${esc(error.message)}</div>`; $("pubYes").disabled = false; return; }
     const link = location.origin + location.pathname.replace(/[^/]*$/, "") + "view.html";
     const msg = `טבלת התורנויות ${cur.title} פורסמה 👇\n${link}`;
-    box.innerHTML = `<div class="card" style="margin-top:8px"><div class="msg" style="background:#e0f2e3;color:#14532d">פורסם ✓</div>
-      <p>הודעה לוואטסאפ (לא חובה):</p><textarea id="waMsg" rows="3" style="width:100%">${esc(msg)}</textarea>
-      <div class="row"><button id="waCopy">העתק הודעה לוואטסאפ</button><a href="view.html" target="_blank" style="font-weight:700">פתח את מה שהחיילים רואים ←</a></div></div>`;
+    // what the soldiers see now: the tabs of the link (previous, current, next; 22.11)
+    const { data: P } = await sb.from("published_latest").select("title,start_date,end_date,board_id").order("start_date");
+    const t = new Date().toISOString().slice(0, 10); let ci = (P || []).findIndex(p => p.start_date <= t && t <= p.end_date); if (ci < 0) ci = Math.max(0, (P || []).filter(p => p.start_date <= t).length - 1);
+    box.innerHTML = `<div class="card" style="margin-top:8px"><div class="msg ok">פורסם ✓ הטבלה מופיעה עכשיו בקישור הקבוע, ומי שהדף פתוח אצלו קיבל אותה לבד.</div>
+      <p>הודעה לוואטסאפ (לא חובה, אפשר גם לכתוב הודעה משלך):</p><textarea id="waMsg" rows="3" style="width:100%">${esc(msg)}</textarea>
+      <div class="row"><button id="waCopy">העתק הודעה לוואטסאפ</button><a href="view.html" target="_blank" style="font-weight:700">פתח את מה שהחיילים רואים ←</a></div>
+      <h3>מה החיילים רואים עכשיו בקישור</h3><div class="row">${(P || []).map((p, i) => i >= ci - 1 && i <= ci + 1 ? `<span class="mtag" style="background:${p.board_id === cur.id ? "#e0f2e3" : "#eef1f4"};color:#1d2327;padding:4px 10px">${esc(p.title)} (${dm(p.start_date)}–${dm(p.end_date)})${i === ci ? " · נוכחית" : i < ci ? " · קודמת" : " · הבאה"}</span>` : "").join("")}</div></div>`;
     $("waCopy").onclick = async () => { try { await navigator.clipboard.writeText($("waMsg").value); $("waCopy").textContent = "הועתק ✓"; } catch { $("waMsg").select(); } };
   };
 }
-
-const slotTxt = a => a.k === "g" ? `${dm(a.date)} ${a.pos} ${String(a.h).padStart(2, "0")}:00` : `מטבח ${dm(a.d1)}`;
 
 // "סגירת לוח" (5.4, step 8): the new fairness balance of each soldier, from what this run assigned.
 // The table is based on what was actually done (2.1) — so the editor checks and fixes each row before applying.
@@ -777,7 +849,7 @@ async function closeBoard(r) {
   const [f, prev] = await Promise.all([sb.from("fairness").select("*"), sb.from("fairness_events").select("at").eq("kind", "close").eq("board_id", cur.id)]);
   if (f.error) { box.innerHTML = `<div class="msg bad">${esc(f.error.message)}</div>`; return; }
   const F = Object.fromEntries(f.data.map(x => [x.soldier_id, x]));
-  const rows = R.counts.filter(c => c.id && c.base).map(c => {
+  const rows = (PUB && PUB.r.id === r.id ? draftCounts() : R.counts).filter(c => c.id && c.base).map(c => {
     const o = F[c.id] || { bal_g: 0, bal_k: 0 };
     // guards: new = old + done − base; a shortfall below target means not enough slots → 0 with "חסר" (2.5)
     let g = (o.bal_g || 0) + c.g - c.base.g, ug = false;
