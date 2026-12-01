@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>עריכות חריגות – טבלת תורנויות</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
+<style>
+/* Changes after a table was published (5.3, "עריכות חריגות"): an absence, cancelled מחפה, or a manual change.
+   Approving publishes an updated version at the same link and updates the fairness table at once. */
+:root{--bg:#fff;--fg:#1d2327;--muted:#5d6970;--line:#9aa3aa;--soft:#eef1f4;--accent:#4a86e8;--bad:#a12b2b;--hit:#ffd966;
+ --f-display:"Rubik",system-ui,sans-serif;--f-body:"Assistant",system-ui,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.35;padding:12px max(10px,env(safe-area-inset-left,0px)) 40px}
+.wrap{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+h1,h2{font-family:var(--f-display);margin:0} h1{font-size:1.2rem} h2{font-size:1.05rem}
+.back{font-size:.85rem;color:var(--accent);text-decoration:none;font-weight:700}
+.lock{font-size:.8rem;color:var(--muted);background:var(--soft);border-radius:99px;padding:2px 10px}
+.sync{font-size:.8rem;font-weight:700;border-radius:99px;padding:2px 10px}
+.sync.ok{background:#e0f2e3;color:#14532d}.sync.busy{background:var(--soft);color:var(--muted)}.sync.bad{background:#fde3e3;color:var(--bad)}
+.hint{font-size:.85rem;color:var(--muted);margin:0}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;align-items:end}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+label{font-size:.82rem;color:var(--muted);font-weight:600;display:flex;flex-direction:column;gap:4px}
+label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--fg);font-size:.95rem}
+input,select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-height:40px;width:100%}
+input[type=checkbox]{width:20px;height:20px;min-height:0}
+button{font:inherit;font-weight:700;border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff}
+button.ghost{background:transparent;color:var(--accent)}
+button:disabled{opacity:.6}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{font:inherit;font-weight:700;border:1px solid var(--line);background:var(--soft);color:var(--fg);border-radius:99px;padding:5px 14px;min-height:36px}
+.tab[aria-pressed="true"]{background:#1d2327;color:#fff;border-color:#1d2327}
+.msg{border-radius:8px;padding:6px 10px;font-weight:700}
+.msg.bad{background:#fde3e3;color:var(--bad)} .msg.ok{background:#e0f2e3;color:#14532d} .msg.warn{background:#fff1cc;color:#633900}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border:1px solid var(--line);padding:6px;text-align:right;vertical-align:top}
+thead th{background:#1d2327;color:#fff;font-weight:600;font-size:12px}
+.why{font-size:.8rem;color:var(--muted)}
+s{color:var(--bad)} .new{background:var(--hit);font-weight:800;padding:0 4px;border-radius:4px}
+ul.log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+ul.log li{border-top:1px solid var(--soft);padding-top:8px}
+bdi{unicode-bidi:isolate}
+#boot{padding:20px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="boot">טוען…</div>
+<div class="wrap" id="app" hidden>
+  <div><a href="./" class="back">→ ראשי</a><h1>עריכות חריגות</h1><span class="lock">גלוי לעורכים בלבד</span> <span id="sync" class="sync" role="status"></span></div>
+  <p class="hint">שינויים בטבלה שכבר פורסמה (5.3). כל שינוי מוצג קודם כ"לפני ← אחרי". רק אחרי "אשר ופרסם" החיילים רואים אותו בקישור, וטבלת הצדק מתעדכנת (21.11).</p>
+  <div id="noPub" class="msg warn" hidden>עוד אין טבלה שפורסמה. קודם מפרסמים מתוך "לוחות הרס"ר ושיבוץ".</div>
+  <div id="main">
+    <label>טבלה<select id="pub"></select></label>
+    <div class="tabs" role="group" aria-label="סוג השינוי">
+      <button class="tab" data-t="abs" aria-pressed="true">היעדרות חייל</button>
+      <button class="tab" data-t="mh" aria-pressed="false">ביטול מחפה</button>
+      <button class="tab" data-t="man" aria-pressed="false">שינוי ידני</button>
+    </div>
+
+    <!-- absence after the table is ready: gimelim, vacation, illness, operational (2.2, 20.11) -->
+    <div class="card" id="absP">
+      <div class="grid">
+        <label>חייל נעדר<input id="aWho" list="names" autocomplete="off" placeholder="הקלד או בחר"></label>
+        <label>סיבה<input id="aWhy" list="whys" autocomplete="off" value="גימלים"><datalist id="whys"><option value="גימלים"><option value="חופשה"><option value="מחלה"><option value="היעדרות מבצעית (הוראת מ&quot;פ)"><option value="אחר"></datalist></label>
+      </div>
+      <div class="grid">
+        <label>מתאריך<input id="aD1" placeholder="למשל 25.11"></label><label>משעה<input id="aH1" value="00:00"></label>
+        <label>עד תאריך<input id="aD2" placeholder="ריק = אותו יום"></label><label>עד שעה<input id="aH2" value="23:59"></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="aDebt" checked>נוצר חוב למחליף (ברירת המחדל, 2.2). הורדת הסימון = חוסר כללי לנעדר, בלי חוב לחייל מסוים.</label>
+      <label>🔒 הערה לעורכים בלבד (לא חובה)<input id="aNote"></label>
+      <button id="aFind">מצא את התורנויות שלו והצע מחליפים</button>
+      <div id="aOut"></div>
+    </div>
+
+    <!-- cancelled מחפה by range: the list comes out by itself, all checked (18.11) -->
+    <div class="card" id="mhP" hidden>
+      <div class="grid">
+        <label>מתאריך<input id="mD1" placeholder="למשל 25.11"></label><label>משעה<input id="mH1" value="00:00"></label>
+        <label>עד תאריך<input id="mD2" placeholder="ריק = אותו יום"></label><label>עד שעה<input id="mH2" value="23:59"></label>
+      </div>
+      <label>🔒 הערה לעורכים בלבד (לא חובה)<input id="mNote"></label>
+      <button id="mFind">הצג את המחפות בטווח</button>
+      <div id="mOut"></div>
+    </div>
+
+    <!-- a change that already happened: one duty, a new name, and what it means for the fairness table (21.11) -->
+    <div class="card" id="manP" hidden>
+      <div class="grid">
+        <label>תאריך<input id="nD" placeholder="למשל 25.11"></label>
+        <label>עמדה<input id="nPos" list="poss" value="ש.ג" autocomplete="off"><datalist id="poss"><option value="ש.ג"><option value="מחפה"><option value="מטבח"></datalist></label>
+        <label id="nHL">שעת התחלה<input id="nH" list="hours" autocomplete="off" placeholder="8, 12, 16, 20, 0 או 4"><datalist id="hours"><option value="08:00"><option value="12:00"><option value="16:00"><option value="20:00"><option value="00:00"><option value="04:00"></datalist></label>
+      </div>
+      <button class="ghost" id="nLoad">מי משובץ שם?</button>
+      <div id="nOut"></div>
+    </div>
+
+    <div id="preview"></div>
+    <div class="card"><h2>שינויים בטבלה הזו</h2><ul class="log" id="log"></ul></div>
+  </div>
+</div>
+<datalist id="names"></datalist>
+
+<script type="module">
+import { sb, requireEditor } from "./js/sb.js";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const status = (cls, t) => { $("sync").className = "sync " + cls; $("sync").textContent = t; };
+const DAY = 864e5, HR = 36e5, DAYN = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+const dt = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)), iso = t => new Date(t).toISOString().slice(0, 10);
+const addDays = (s, n) => iso(dt(s) + n * DAY), dow = s => new Date(dt(s)).getUTCDay();
+const dm = s => { const [, m, d] = s.split("-"); return `${+d}.${+m}`; };
+const hh = h => String(h).padStart(2, "0");
+const todayIso = () => { const n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+function parseDate(v) { v = (v || "").trim(); if (!v) return ""; if (/^\d{4}-\d\d-\d\d$/.test(v)) return v;
+  const m = v.match(/^(\d{1,2})(?:[./-](\d{1,2})(?:[./-](\d{2,4}))?)?$/); if (!m) return null; const t = new Date();
+  let y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : t.getFullYear(), mo = m[2] ? +m[2] : t.getMonth() + 1; const d = +m[1];
+  if (!m[3] && m[2] && mo < t.getMonth() + 1 - 6) y++;
+  const s = `${y}-${hh(mo)}-${hh(d)}`; return isNaN(Date.parse(s)) || dm(s) !== `${d}.${mo}` ? null : s; }
+const parseHM = v => { v = (v || "").trim(); if (!v) return null; const m = v.match(/^(\d{1,2})(?::?(\d\d))?$/); if (!m || +m[1] > 23 || (m[2] && +m[2] > 59)) return null; return +m[1] + (m[2] ? +m[2] / 60 : 0); };
+
+// time of a duty in ms (UTC dates as plain calendar days); a guard at 00/04 in a row belongs to the night after (4.3)
+const span = a => a.k === "g" ? (() => { const s = dt(a.date) + (a.h < 8 ? DAY : 0) + a.h * HR; return [s, s + 4 * HR]; })() : [dt(a.d1) + 7 * HR, dt(a.d2 || a.d1) + 23 * HR];
+const days = a => { if (a.k === "g") return [iso(span(a)[0])]; const o = []; for (let d = dt(a.d1); d <= dt(a.d2 || a.d1); d += DAY) o.push(iso(d)); return o; };
+const slotTxt = a => a.k === "g" ? `${a.pos} ${DAYN[dow(a.date)]} ${dm(a.date)} <bdi dir="ltr">${hh(a.h)}:00–${hh((a.h + 4) % 24)}:00</bdi>${a.h < 8 ? " (הלילה שאחרי)" : ""}` : `מטבח ${a.d2 && a.d2 !== a.d1 ? `שישי–שבת ${dm(a.d1)}–${dm(a.d2)}` : `${DAYN[dow(a.d1)]} ${dm(a.d1)}`}`;
+const sameSlot = (a, b) => a.k === b.k && (a.k === "g" ? a.date === b.date && a.pos === b.pos && a.h === b.h : a.d1 === b.d1);
+
+// closing rounds (7.0) — the same table as the engine (engine/fromdb.js); a temporary change of round from the soldiers screen
+const ROUNDS = { "1/3": { period: 21, anchor: { "1": "2026-11-26", "2": "2026-12-03", "3": "2026-12-10" } }, "11/3": { period: 14, anchor: { "א": "2026-12-03", "ב": "2026-11-26" } } };
+function closes(s, thu) {
+  for (const t of (s.tmp || []).filter(t => t.k === "rot")) { if (t.instF && thu >= t.instF && thu <= (t.instT || t.instF)) return true; if (t.from && thu >= t.from && thu <= (t.to || t.from)) return false; }
+  const r = ROUNDS[s.rt]; if (!r || !r.anchor[s.rr]) return false; const k = Math.round((dt(thu) - dt(r.anchor[s.rr])) / DAY); return ((k % r.period) + r.period) % r.period === 0;
+}
+
+const me = await requireEditor(); if (!me) throw 0;
+let PUBS = [], pub = null, SOL = [], FAIR = {}, CON = [], EDITS = [], tab = "abs", pending = null;
+async function load() {
+  const [p, s, f, c] = await Promise.all([sb.from("published_latest").select("*").order("start_date"), sb.from("soldiers").select("id,data"),
+    sb.from("fairness").select("*"), sb.from("constraints").select("*")]);
+  const err = p.error || s.error || f.error || c.error; if (err) { $("boot").textContent = "שגיאה בטעינה: " + err.message; throw err; }
+  PUBS = p.data; SOL = s.data.map(r => ({ id: r.id, ...r.data })); FAIR = Object.fromEntries(f.data.map(r => [r.soldier_id, r])); CON = c.data;
+  $("names").innerHTML = SOL.filter(x => !x.off).map(x => `<option value="${esc(x.n)}">`).join("");
+}
+async function loadEdits() { const { data } = await sb.from("edits").select("*").eq("board_id", pub.board_id).order("created_at", { ascending: false }); EDITS = data || []; drawLog(); }
+const byName = n => SOL.find(x => x.n === n);
+
+// is soldier x free for duty a, given the current assignment (rules of the engine: 7 hours between guards, nothing else on a kitchen day,
+// home on a weekend he does not close, a vacation and the hours around it, exemptions, the last two months) — 1.4, 1.6, 3
+function why(x, a, assign) {
+  if (!x || x.off) return "לא עולה לתורנויות";
+  if (a.k === "k" && x.exK) return "פטור מטבח";
+  if (a.k === "g" && x.exG) return "פטור משמירות";
+  for (const t of x.tmp || []) if ((t.k === "exK" && a.k === "k") || (t.k === "exG" && a.k === "g")) if (t.from && days(a).some(d => d >= t.from && (!t.to || d <= t.to))) return "פטור זמני";
+  if (x.leave) { const h = new Date(x.leave + "T00:00:00Z"); h.setUTCMonth(h.getUTCMonth() - 2); if (days(a).some(d => d >= iso(h))) return "בחודשיים לפני שחרור"; }
+  const [s, e] = span(a);
+  for (const t of [0, 1, 2, 3, 4, 5, 6].map(i => addDays(days(a)[0], -i)).filter(d => dow(d) === 4)) {   // the Thursday of that weekend
+    if (closes(x, t)) continue; const out = dt(t), back = dt(t) + 3 * DAY + (x.harig ? 20 : 16) * HR; if (s < back && e > out) return "בבית בסופ\"ש";
+  }
+  for (const c of CON.filter(c => c.soldier_id === x.id && c.kind === "vac")) {
+    const out = dt(addDays(c.d1, -1)) + (parseHM(c.leave_hm) ?? 12) * HR, back = dt(addDays(c.d2, 1)) + (parseHM(c.return_hm) ?? (x.harig ? 15 : 12)) * HR;
+    if (s < back + (x.harig ? 5 : 4) * HR && e > out - 12 * HR) return "בחופשה מאושרת";
+  }
+  for (const b of assign.filter(b => b.who === x.n && !sameSlot(a, b))) {
+    const [bs, be] = span(b);
+    if (a.k === "g" && b.k === "g") { if (s < be + 7 * HR && bs < e + 7 * HR) return `פחות מ-7 שעות מ${slotTxt(b)}`; }
+    else if (days(a).some(d => days(b).includes(d))) return `כבר יש לו ${b.k === "k" ? "מטבח" : "שמירה"} באותו יום`;
+  }
+  return "";
+}
+// who is fairer to take it (21.11): a real deficit in the fairness table first, then fewer duties in the 4 days around, then fewer this table
+function rank(a, assign, skip) {
+  const t = a.k === "g" ? "bal_g" : "bal_k", [s] = span(a);
+  return SOL.filter(x => !x.off && x.n !== skip).map(x => {
+    const w = why(x, a, assign), mine = assign.filter(b => b.who === x.n);
+    const near = mine.filter(b => Math.abs(span(b)[0] - s) <= 4 * DAY).length, bal = (FAIR[x.id] || {})[t] || 0;
+    return { x, w, bal, near, total: mine.length };
+  }).sort((p, q) => (p.w ? 1 : 0) - (q.w ? 1 : 0) || p.bal - q.bal || p.near - q.near || p.total - q.total);
+}
+const explain = r => r.w ? `לא פנוי: ${r.w}` : `פנוי · טבלת צדק ${r.bal > 0 ? "+" : ""}${r.bal} · ${r.near} תורנויות ב-4 הימים מסביב · ${r.total} בטבלה`;
+
+function drawPubs() {
+  const t = todayIso(), cur = PUBS.find(p => p.start_date <= t && t <= p.end_date) || PUBS[PUBS.length - 1];
+  $("pub").innerHTML = PUBS.map(p => `<option value="${p.id}"${p === cur ? " selected" : ""}>${esc(p.title)} (${dm(p.start_date)}–${dm(p.end_date)})</option>`).join("");
+  pub = cur;
+}
+$("pub").onchange = () => { pub = PUBS.find(p => p.id === $("pub").value); pending = null; $("preview").innerHTML = ""; loadEdits(); };
+document.addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (!b) return; tab = b.dataset.t;
+  document.querySelectorAll("[data-t]").forEach(x => x.setAttribute("aria-pressed", x.dataset.t === tab));
+  $("absP").hidden = tab !== "abs"; $("mhP").hidden = tab !== "mh"; $("manP").hidden = tab !== "man"; $("preview").innerHTML = ""; pending = null; });
+const range = (d1, h1, d2, h2) => { const a = parseDate(d1), b = d2.trim() ? parseDate(d2) : a, x = parseHM(h1) ?? 0, y = parseHM(h2) ?? 23.99;
+  if (!a || !b) return null; const s = dt(a) + x * HR, e = dt(b) + y * HR; return e > s ? [s, e] : null; };
+
+// ---- absence ----
+$("aFind").onclick = () => {
+  const out = $("aOut"), x = byName($("aWho").value.trim()); if (!x) { out.innerHTML = '<div class="msg bad">צריך לבחור חייל מהרשימה.</div>'; return; }
+  const r = range($("aD1").value, $("aH1").value, $("aD2").value, $("aH2").value); if (!r) { out.innerHTML = '<div class="msg bad">הטווח לא ברור. אפשר להקליד למשל 25.11 ו-00:00 עד 26.11 ו-23:59.</div>'; return; }
+  const hit = pub.assign.filter(a => a.who === x.n && span(a)[0] < r[1] && span(a)[1] > r[0]);
+  if (!hit.length) { out.innerHTML = `<div class="msg warn">ל${esc(x.n)} אין תורנויות בטווח הזה בטבלה שפורסמה.</div>`; return; }
+  const op = /מבצע/.test($("aWhy").value);
+  // the replacements are chosen one after another, so the second slot already sees the first choice (no chains, 21.11)
+  let sim = pub.assign.map(a => ({ ...a })); const rows = [];
+  for (const a of hit) { const R = rank(a, sim, x.n); const best = R.find(q => !q.w); rows.push({ a, R, pick: best ? best.x.n : "" });
+    if (best) { const t = sim.find(b => sameSlot(b, a) && b.who === x.n); if (t) t.who = best.x.n; } }
+  out.innerHTML = `<p class="hint">${op ? "היעדרות מבצעית: עולה מי שפנוי, טבלת הצדק לא נלקחת בחשבון בבחירה. החוב נוצר כרגיל, וביטולו ידני (21.11)." : "ההמלצה לכל משבצת היא ההוגנת מבין הפנויים. אפשר לבחור מישהו אחר."}</p>
+    <table><thead><tr><th>תורנות של ${esc(x.n)}</th><th>מחליף</th></tr></thead><tbody>${rows.map((q, i) => `<tr><td>${slotTxt(q.a)}</td><td>
+      <select data-i="${i}">${q.R.map(r => `<option value="${esc(r.x.n)}"${r.x.n === q.pick ? " selected" : ""}>${esc(r.x.n)}${r.w ? " ⚠" : ""}</option>`).join("")}<option value="">— להשאיר בלי שיבוץ —</option></select>
+      <div class="why" id="w${i}">${q.pick ? explain(q.R.find(r => r.x.n === q.pick)) : "אין אף חייל פנוי"}</div></td></tr>`).join("")}</tbody></table>
+    <button id="aGo">בדוק ואשר</button>`;
+  out.querySelectorAll("select[data-i]").forEach(s => s.onchange = () => { const q = rows[+s.dataset.i]; q.pick = s.value; const r = q.R.find(r => r.x.n === s.value); $("w" + s.dataset.i).textContent = r ? explain(r) : "המשבצת תישאר בלי שיבוץ"; });
+  $("aGo").onclick = () => preview({ kind: "absence", who: x.n, reason: $("aWhy").value.trim() || null, note: $("aNote").value.trim() || null,
+    changes: rows.map(q => ({ slot: q.a, from: x.n, to: q.pick || null, fair: $("aDebt").checked ? "debt" : "credit" })) });
+};
+
+// ---- cancelled מחפה ----
+$("mFind").onclick = () => {
+  const out = $("mOut"), r = range($("mD1").value, $("mH1").value, $("mD2").value, $("mH2").value); if (!r) { out.innerHTML = '<div class="msg bad">הטווח לא ברור.</div>'; return; }
+  const hit = pub.assign.filter(a => a.k === "g" && a.pos === "מחפה" && a.who && span(a)[0] < r[1] && span(a)[1] > r[0]);
+  if (!hit.length) { out.innerHTML = '<div class="msg warn">אין מחפות משובצות בטווח הזה.</div>'; return; }
+  out.innerHTML = `<p class="hint">כל המחפות בטווח מסומנות. הורד סימון ממה שלא בוטל. מחפה שבוטל נספר לחייל כאילו בוצע, והוא מקבל עדיפות לשמירות אקסטרה (2.5).</p>
+    ${hit.map((a, i) => `<label class="chk"><input type="checkbox" data-m="${i}" checked>${slotTxt(a)} · <b>${esc(a.who)}</b></label>`).join("")}<button id="mGo">בדוק ואשר ביטול</button>`;
+  $("mGo").onclick = () => { const sel = hit.filter((a, i) => out.querySelector(`[data-m="${i}"]`).checked); if (!sel.length) return;
+    preview({ kind: "cancel_mh", who: null, reason: "ביטול מחפה", note: $("mNote").value.trim() || null, changes: sel.map(a => ({ slot: a, from: a.who, to: null, fair: "cancel_mh" })) }); };
+};
+
+// ---- manual change ----
+$("nPos").addEventListener("input", () => { $("nHL").hidden = /מטבח/.test($("nPos").value); });
+$("nLoad").onclick = () => {
+  const out = $("nOut"), d = parseDate($("nD").value); if (!d) { out.innerHTML = '<div class="msg bad">התאריך לא ברור.</div>'; return; }
+  let list;
+  if (/מטבח/.test($("nPos").value)) list = pub.assign.filter(a => a.k === "k" && a.d1 === d);
+  else { const pos = /מחפ/.test($("nPos").value) ? "מחפה" : "ש.ג", h = parseHM($("nH").value);
+    list = pub.assign.filter(a => a.k === "g" && a.date === d && a.pos === pos && (h == null || a.h === Math.floor(h))); }
+  if (!list.length) { out.innerHTML = '<div class="msg warn">אין משבצת כזו בטבלה שפורסמה. בדוק תאריך, עמדה ושעה.</div>'; return; }
+  out.innerHTML = list.map((a, i) => { const R = rank(a, pub.assign, a.who); return `<div class="card"><div>${slotTxt(a)} · עכשיו: <b>${esc(a.who || "ריק")}</b></div>
+    <div class="grid"><label>במקומו<select data-n="${i}">${R.map(r => `<option value="${esc(r.x.n)}">${esc(r.x.n)}${r.w ? " ⚠ " + esc(r.w) : ""}</option>`).join("")}<option value="">— להשאיר ריק —</option></select></label>
+    <label>טבלת הצדק<select data-f="${i}"><option value="debt">נוצר חוב (ברירת מחדל)</option><option value="credit">קרדיט בלבד, בלי חוב אישי</option><option value="none">בלי שינוי (החלפה חברית)</option></select></label></div>
+    <label>סיבה (גלויה לכולם)<input data-r="${i}" placeholder="למשל: החלפה בהוראת רס&quot;פ"></label><label>🔒 הערה לעורכים בלבד<input data-o="${i}"></label>
+    <button data-go="${i}">בדוק ואשר</button></div>`; }).join("");
+  out.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { const i = +b.dataset.go, a = list[i], to = out.querySelector(`[data-n="${i}"]`).value || null;
+    if (to === a.who) return; preview({ kind: "manual", who: a.who, reason: out.querySelector(`[data-r="${i}"]`).value.trim() || null, note: out.querySelector(`[data-o="${i}"]`).value.trim() || null,
+      changes: [{ slot: a, from: a.who, to, fair: out.querySelector(`[data-f="${i}"]`).value }] }); });
+};
+
+// ---- preview: before ← after, what changes in the fairness table, warnings; then approve and publish ----
+const TYPE = { g: "שמירות", k: "מטבחים" };
+function effects(ed) {
+  const m = {}; const add = (n, t, v) => { if (!n || !v) return; m[n] ||= { g: 0, k: 0, mh: 0 }; m[n][t] += v; };
+  for (const c of ed.changes) {
+    if (c.fair === "cancel_mh") { add(c.from, "mh", 1); continue; }
+    if (c.fair === "none") continue;
+    add(c.from, c.slot.k, -1); add(c.to, c.slot.k, +1);
+  }
+  return m;
+}
+function preview(ed) {
+  pending = ed; const fx = effects(ed);
+  // a physically impossible result blocks (24.11): the same soldier twice at the same time, or inside an approved vacation
+  let after = pub.assign.map(a => ({ ...a })); const warns = [], blocks = [];
+  for (const c of ed.changes) { const t = after.find(b => sameSlot(b, c.slot) && b.who === c.from); if (t) { t.who = c.to; if (c.fair === "cancel_mh") t.cancelled = true; } }
+  for (const c of ed.changes.filter(c => c.to)) { const w = why(byName(c.to), c.slot, after); if (w) (/בחופשה|באותו זמן/.test(w) ? blocks : warns).push(`${esc(c.to)} ב${slotTxt(c.slot)}: ${esc(w)}`); }
+  for (const c of ed.changes.filter(c => !c.to && c.fair !== "cancel_mh")) warns.push(`${slotTxt(c.slot)} תישאר בלי שיבוץ`);
+  $("preview").innerHTML = `<div class="card"><h2>לפני ← אחרי</h2>
+    <table><thead><tr><th>תורנות</th><th>שינוי</th></tr></thead><tbody>${ed.changes.map(c => `<tr><td>${slotTxt(c.slot)}</td><td><s>${esc(c.from || "ריק")}</s> ← ${c.fair === "cancel_mh" ? "<b>בוטל</b>" : `<span class="new">${esc(c.to || "ריק")}</span>`}</td></tr>`).join("")}</tbody></table>
+    <h2>טבלת הצדק</h2>${Object.keys(fx).length ? `<ul class="hint" style="margin:0">${Object.entries(fx).map(([n, v]) => `<li><b>${esc(n)}</b>: ${["g", "k"].filter(t => v[t]).map(t => `${TYPE[t]} ${v[t] > 0 ? "+" : ""}${v[t]}`).join(", ")}${v.mh ? ` מחפה בוטל +${v.mh}` : ""}</li>`).join("")}</ul>` : '<p class="hint">בלי שינוי.</p>'}
+    ${ed.changes.some(c => c.fair === "debt") ? `<p class="hint">ייפתח חוב: ${ed.changes.filter(c => c.fair === "debt" && c.to).map(c => `${esc(c.from)} חייב ${TYPE[c.slot.k] === "שמירות" ? "שמירה" : "מטבח"} ל${esc(c.to)}`).join(", ")}.</p>` : ""}
+    ${blocks.length ? `<div class="msg bad">🚨 לא אפשרי פיזית (חוסם): ${blocks.join("; ")}</div>` : ""}${warns.length ? `<div class="msg warn">⚠ ${warns.join("<br>⚠ ")}</div>` : ""}
+    <div class="row"><button id="pGo"${blocks.length ? " disabled" : ""}>אשר ופרסם</button><button class="ghost" id="pNo">חזרה בלי לאשר</button></div><div id="pMsg"></div></div>`;
+  $("pNo").onclick = () => { $("preview").innerHTML = ""; pending = null; };
+  $("pGo").onclick = () => approve(ed, after);
+  $("preview").scrollIntoView({ behavior: "smooth" });
+}
+async function approve(ed, after) {
+  $("pGo").disabled = true; status("busy", "מעדכן…"); const fx = effects(ed), msg = t => $("pMsg").innerHTML = t;
+  // 1) the fairness table (21.11: it changes only on approval)
+  for (const [n, v] of Object.entries(fx)) { const x = byName(n); if (!x) continue; const f = FAIR[x.id] || {};
+    const nv = { bal_g: (f.bal_g || 0) + v.g, bal_k: (f.bal_k || 0) + v.k, cancelled_mh: (f.cancelled_mh || 0) + v.mh };
+    if (Math.abs(nv.bal_g) >= 4 || Math.abs(nv.bal_k) >= 4) nv.big_ok = false;
+    const { data, error } = await sb.from("fairness").update(nv).eq("soldier_id", x.id).select("*").single();
+    if (error) { msg(`<div class="msg bad">נעצר בטבלת הצדק (${esc(n)}): ${esc(error.message)}. שום דבר לא פורסם.</div>`); status("bad", "לא הושלם"); return; }
+    FAIR[x.id] = data; }
+  for (const c of ed.changes.filter(c => c.fair === "debt" && c.to && c.from)) {
+    await sb.from("fairness_events").insert({ kind: "debt", soldier_id: byName(c.from)?.id, other_id: byName(c.to)?.id, who: c.from, other_who: c.to, type: c.slot.k, amount: 1,
+      note: `${ed.reason || "שינוי"} · ${slotTxt(c.slot).replace(/<[^>]+>/g, "")}`, data: { nums: true, edit: true } }); }
+  // 2) the updated table at the same link (5.1), with a fresh fairness snapshot
+  const ev = await sb.from("fairness_events").select("soldier_id,other_id,who,other_who,type,amount").eq("kind", "debt").is("closed_at", null);
+  const S = Object.fromEntries(SOL.map(x => [x.id, x]));
+  const fairness = { rows: Object.values(FAIR).filter(x => S[x.soldier_id] && !S[x.soldier_id].off).map(x => ({ n: S[x.soldier_id].n, d: S[x.soldier_id].d, ex: !!S[x.soldier_id].exK,
+      g: x.bal_g, k: x.bal_k, under_g: x.under_g, under_k: x.under_k, cancelled_mh: x.cancelled_mh, extra_k: x.extra_k })),
+    debts: (ev.data || []).map(e => ({ from: (S[e.soldier_id] || {}).n || e.who, to: (S[e.other_id] || {}).n || e.other_who, type: e.type, amount: e.amount })) };
+  const { data: np, error: pe } = await sb.from("publications").insert({ board_id: pub.board_id, title: pub.title, start_date: pub.start_date, end_date: pub.end_date,
+    assign: after, nogad: pub.nogad || {}, fairness }).select("*").single();
+  if (pe) { msg(`<div class="msg bad">טבלת הצדק עודכנה, אבל הטבלה לא פורסמה: ${esc(pe.message)}. נסה שוב.</div>`); status("bad", "לא פורסם"); return; }
+  // 3) "שינויים החודש"
+  await sb.from("edits").insert({ board_id: pub.board_id, publication_id: np.id, kind: ed.kind, who: ed.who, reason: ed.reason, note: ed.note, changes: ed.changes });
+  PUBS = PUBS.map(p => p.board_id === np.board_id ? np : p); pub = np; pending = null;
+  $("preview").innerHTML = `<div class="msg ok">אושר ופורסם ✓ החיילים רואים את הטבלה המעודכנת בקישור, וטבלת הצדק עודכנה. <a href="view.html" target="_blank">פתח את מה שהחיילים רואים ←</a></div>`;
+  ["aOut", "mOut", "nOut"].forEach(id => $(id).innerHTML = ""); status("ok", "פורסם ✓"); loadEdits();
+}
+function drawLog() {
+  const K = { absence: "היעדרות", cancel_mh: "ביטול מחפה", manual: "שינוי ידני" };
+  $("log").innerHTML = EDITS.length ? EDITS.map(e => `<li><b>${K[e.kind] || e.kind}</b>${e.who ? ` · ${esc(e.who)}` : ""}${e.reason ? ` · ${esc(e.reason)}` : ""} · <span class="hint">${new Date(e.created_at).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+      <div class="hint">${e.changes.map(c => `${slotTxt(c.slot)}: ${esc(c.from || "ריק")} ← ${c.fair === "cancel_mh" ? "בוטל" : esc(c.to || "ריק")}${c.fair === "debt" ? " (חוב)" : c.fair === "none" ? " (בלי שינוי בצדק)" : ""}`).join("<br>")}</div>
+      ${e.note ? `<div class="hint">🔒 ${esc(e.note)}</div>` : ""}</li>`).join("") : '<li class="hint">עוד אין שינויים בטבלה הזו.</li>';
+}
+
+await load();
+$("boot").hidden = true; $("app").hidden = false; status("ok", "מחובר: " + me.email);
+if (!PUBS.length) { $("noPub").hidden = false; $("main").hidden = true; } else { drawPubs(); loadEdits(); }
+</script>
+</body>
+</html>
