@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<script src="./js/display.js?v=20261201e"></script>
+<script src="./js/display.js?v=20261201f"></script>
 <title>עריכות חריגות – טבלת תורנויות</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
 <style>
@@ -170,7 +170,7 @@ bdi{unicode-bidi:isolate}
 <datalist id="hours"><option value="08:00"><option value="12:00"><option value="16:00"><option value="20:00"><option value="00:00"><option value="04:00"></datalist>
 
 <script type="module">
-import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261201e";
+import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261201f";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const status = (cls, t) => { $("sync").className = "sync " + cls; $("sync").textContent = t; };

@@ -24,6 +24,8 @@ html.dark thead th{background:#0b0f11;color:#eef2f4}
 html.dark .msg.ok,html.dark [style*="#e0f2e3"]{background:#183223!important;color:#b4f5c6!important}
 html.dark .msg.bad,html.dark [style*="#fde3e3"]{background:#3d1d1f!important;color:#ffc2c2!important}
 html.dark .msg.warn,html.dark .tag,html.dark [style*="#fff1cc"],html.dark [style*="#fff8ec"],html.dark .note{background:#3a2c14!important;color:#ffe08f!important;border-color:#8a6a2a!important}
+html.dark [style*="#e3ecfd"]{background:#1c2f4a!important;color:#bcd5ff!important}
+html.dark [style*="#eef1f4"]{background:#1f292e!important;color:#eef2f4!important}
 html.dark [style*="#f8fafc"],html.dark [style*="background:#fff;"],html.dark [style*="#fffef7"]{background:#1a2226!important;color:var(--fg)!important}
 html.dark .card{background:transparent}
 html.dark td.c.no{background:#1a2226!important}

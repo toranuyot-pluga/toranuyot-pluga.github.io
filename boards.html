@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<script src="./js/display.js?v=20261201e"></script>
+<script src="./js/display.js?v=20261201f"></script>
 <title>לוחות הרס"ר – טבלת תורנויות</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
 <style>
@@ -56,6 +56,9 @@ td.c button.n{background:var(--green);color:#000}
 td.c.ng{background:var(--green)} td.c.ng button{height:18px;min-height:0;font-size:11px;line-height:18px}
 td.c.ng{vertical-align:top;padding:0 2px 3px}
 td.c.ng input{display:block;width:100%;box-sizing:border-box;min-height:0;height:24px;padding:0 3px;border:1px solid #6b8f6b;border-radius:3px;font-size:12px;font-weight:700;text-align:center;background:#fff}
+ul.mon{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+ul.mon li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--soft);padding-top:6px;flex-wrap:wrap}
+.mtag{display:inline-block;border-radius:4px;padding:0 6px;font-size:.78rem;font-weight:700}
 .ngpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
 .ngpick label{flex-direction:column;align-items:flex-start;gap:4px;border:1px solid var(--line);border-radius:8px;padding:6px;color:var(--fg);cursor:pointer}
 .ngpick label:has(input:checked){border-color:#2e7d32;background:#e8f5e9}
@@ -128,6 +131,7 @@ bdi{unicode-bidi:isolate}
     </div>
 
     <div id="sPane" hidden>
+      <div id="monBox" class="card"></div>
       <div class="card">
         <h2>הפעלת המנוע</h2>
         <p class="hint">המנוע משבץ את החיילים מ"נתוני חיילים" במשבצות של הלוח הזה. הוא רץ בשרת של GitHub, לא במחשב שלך, ואפשר לסגור את הדף בזמן שהוא עובד.</p>
@@ -171,8 +175,8 @@ bdi{unicode-bidi:isolate}
 </div>
 
 <script type="module">
-import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261201e";
-import { readBoard, toLayout } from "./js/readboard.js?v=20261201e";
+import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261201f";
+import { readBoard, toLayout } from "./js/readboard.js?v=20261201f";
 const $ = id => document.getElementById(id);
 const HOURS = [8, 12, 16, 20, 0, 4], POS = ["ש.ג", "מחפה"], DOW = ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", "ש'"];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -431,6 +435,46 @@ function drawRead() {
   };
 }
 
+// ---- "אילוצי החודש" (19.11): everything that applies inside this board's dates, in one list before the run.
+// From "אילוצי חיילים" (vacations, requests, duties fixed in advance) and from "נתוני חיילים" (temporary changes, and a soldier
+// who stops doing duties in the middle). A constraint can be removed here (it is removed at the source); the rest is edited at its source.
+async function drawMonth() {
+  const s = cur.start_date, e = cur.end_date, box = $("monBox");
+  const [{ data: so }, { data: co }] = await Promise.all([sb.from("soldiers").select("id,data"), sb.from("constraints").select("*").order("d1")]);
+  const S = Object.fromEntries((so || []).map(r => [r.id, r.data])), set = SET || await getSettings();
+  const inR = (a, b) => a <= e && (b || a) >= s, rng = (a, b) => b && b !== a ? `${dm(a)}–${dm(b)}` : dm(a);
+  const KIND = { vac: "חופשה", req: "בקשה", pin: "נקבעה מראש" }, TMP = { exK: "פטור זמני ממטבח", exG: "פטור זמני משמירות", pot: "פוטנציאל מופחת", rot: "שינוי סבב" };
+  const rows = [];
+  for (const c of co || []) { const n = (S[c.soldier_id] || {}).n || "?";
+    if (c.kind === "pin") { const q = c.slot || {}, d = q.k === "g" ? q.date : q.d1; if (!d || !inR(d)) continue;
+      rows.push({ d, n, t: "pin", txt: q.k === "g" ? `${q.pos} ${DOW[dow(q.date)]} ${dm(q.date)} <bdi dir="ltr">${String(q.h).padStart(2, "0")}:00</bdi>` : `מטבח ${DOW[dow(q.d1)]} ${dm(q.d1)}`, id: c.id, note: c.note }); continue; }
+    if (!inR(c.d1, c.d2)) continue;
+    const hrs = c.kind === "vac" ? ` · יוצא ${dm(addDays(c.d1, -1))} ${c.leave_hm || set.vac.out}, חוזר ${dm(addDays(c.d2, 1))} ${c.return_hm || ((S[c.soldier_id] || {}).harig ? set.vac.backHarig : set.vac.back)}` : "";
+    rows.push({ d: c.d1, n, t: c.kind, txt: rng(c.d1, c.d2) + hrs, id: c.id, note: c.note }); }
+  for (const [id, x] of Object.entries(S)) {
+    for (const t of x.tmp || []) {
+      if (t.k === "rot") { if (t.from && inR(t.from, t.to)) rows.push({ d: t.from, n: x.n, t: "tmp", lab: "לא סוגר", txt: rng(t.from, t.to), note: t.t });
+        if (t.instF && inR(t.instF, t.instT)) rows.push({ d: t.instF, n: x.n, t: "tmp", lab: "סוגר במקום", txt: rng(t.instF, t.instT), note: t.t }); continue; }
+      if (t.from && inR(t.from, t.to || e)) rows.push({ d: t.from, n: x.n, t: "tmp", lab: TMP[t.k] || t.k, txt: t.to ? rng(t.from, t.to) : `מ-${dm(t.from)}`, note: t.t });
+    }
+    if (x.leave && !x.off) { const h = new Date(x.leave + "T00:00:00Z"); h.setUTCMonth(h.getUTCMonth() - set.honorMonths); const hd = h.toISOString().slice(0, 10);
+      if (hd > s && hd <= e) rows.push({ d: hd, n: x.n, t: "leave", txt: `לא ישובץ מ-${dm(hd)} (${set.honorMonths} חודשים לפני שחרור ב-${dm(x.leave)})` }); }
+  }
+  rows.sort((p, q) => p.d.localeCompare(q.d) || p.n.localeCompare(q.n, "he"));
+  const TAG = { vac: ["חופשה", "#fde3e3", "#7a1015"], req: ["בקשה", "#fff1cc", "#633900"], pin: ["נקבעה מראש", "#e3ecfd", "#1d3f7a"], tmp: ["", "#eef1f4", "#1d2327"], leave: ["עזיבה", "#eef1f4", "#1d2327"] };
+  box.innerHTML = `<h2>אילוצי החודש <span class="hint">(${dm(s)}–${dm(e)} · ${rows.length})</span></h2>
+    <p class="hint">כל מה שהמנוע ייקח בחשבון בטווח הלוח. חופשות, בקשות ותורנויות שנקבעו מראש מגיעות מ"אילוצי חיילים", והשאר מ"נתוני חיילים". שינוי קבוע (למשל מעבר סבב) עושים בנתוני החיילים.</p>
+    ${rows.length ? `<ul class="mon">${rows.map(r => { const g = TAG[r.t]; return `<li><span><b>${esc(r.n)}</b> <span class="mtag" style="background:${g[1]};color:${g[2]}">${esc(r.lab || g[0])}</span> ${r.txt}${r.note ? ` · <span class="hint">${esc(r.note)}</span>` : ""}</span>
+      ${r.id ? `<button class="link" data-mrm="${r.id}" style="color:var(--bad)">הסר</button>` : `<a class="link" href="soldiers.html">ערוך בנתוני חיילים</a>`}</li>`; }).join("")}</ul>` : '<p class="hint">אין אילוצים בטווח הזה.</p>'}
+    <div class="row"><a href="constraints.html" class="link" style="font-weight:700">+ הוסף אילוץ</a><span id="monMsg"></span></div>`;
+  box.querySelectorAll("[data-mrm]").forEach(b => b.onclick = async () => {
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "בטוח? לחץ שוב"; return; }
+    b.disabled = true; const { error } = await sb.from("constraints").delete().eq("id", b.dataset.mrm);
+    if (error) { $("monMsg").innerHTML = `<span class="msg bad">לא הוסר: ${esc(error.message)}</span>`; b.disabled = false; return; }
+    drawMonth();
+  });
+}
+
 const ngKey = (d, p, h) => `${d}|${p}|${h}`;
 // one shared list of the company's names to pick from (any other name can be typed too)
 async function ngNames() {
@@ -460,7 +504,7 @@ function drawNg() {
 const ngPayload = () => Object.assign({}, cur.layout.n || {}, { _names: cur.layout.nn || {} });
 async function drawRuns() {
   if (!cur) return;
-  const potOk = await drawPot(); drawNg();
+  const potOk = await drawPot(); drawNg(); drawMonth();
   const { data, error } = await sb.from("runs").select("id,status,params,requested_by,created_at,started_at,finished_at,error,result").eq("board_id", cur.id).order("created_at", { ascending: false }).limit(10);
   if (error) { $("runsList").innerHTML = `<div class="msg bad">שגיאה בטעינת הריצות: ${esc(error.message)}</div>`; return; }
   runs = data;
