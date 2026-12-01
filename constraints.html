@@ -82,7 +82,7 @@ bdi{unicode-bidi:isolate}
 </div>
 
 <script type="module">
-import { sb, requireEditor } from "./js/sb.js";
+import { sb, requireEditor, getSettings } from "./js/sb.js";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const status = (cls, t) => { $("sync").className = "sync " + cls; $("sync").textContent = t; };
@@ -107,6 +107,8 @@ const parseHM = v => { v = (v || "").trim(); if (!v) return ""; const m = v.matc
 const kindOf = v => /תורנ|מראש|קבוע/.test(v) ? "pin" : /בקש/.test(v) ? "req" : /חופש|חופ/.test(v) ? "vac" : null;
 
 const me = await requireEditor(); if (!me) throw 0;
+const V = (await getSettings()).vac;   // default vacation hours, from the settings screen (1.12)
+$("fOut").value = V.out; $("fBack").placeholder = `${V.back} (מוחרג ${V.backHarig})`;
 let SOL = [], CON = [], filter = "next", editing = null;
 async function load() {
   const [s, c] = await Promise.all([sb.from("soldiers").select("id,data"), sb.from("constraints").select("*").order("d1")]);
@@ -120,7 +122,7 @@ function kindUI() {
   $("rangeBox").hidden = k === "pin"; $("vacBox").hidden = k !== "vac"; $("pinBox").hidden = k !== "pin";
   $("pHL").hidden = /מטבח/.test($("pPos").value);
   $("d1L").firstChild.textContent = k === "vac" ? "מיום (יום החופש הראשון)" : "מיום";
-  $("fBack").placeholder = x ? (x.harig ? "15:00 (מוחרג)" : "12:00") : "12:00 (מוחרג 15:00)";
+  $("fBack").placeholder = x ? (x.harig ? `${V.backHarig} (מוחרג)` : V.back) : `${V.back} (מוחרג ${V.backHarig})`;
   $("kindHint").textContent = k === "vac" ? "חופשה מאושרת היא אילוץ קשיח. החייל יוצא ביום שלפני וחוזר ביום שאחרי, והשעות מסביב נחסמות לבד: השמירה האחרונה 20:00–24:00 בערב שלפני היציאה, וביום החזרה לא מוחרג מ-16:00 ומוחרג מ-20:00, בלי מטבח (1.6)."
     : k === "req" ? "בקשה היא העדפה: המנוע מנסה לא לשבץ את החייל בימים האלה. אם אין ברירה, היא תופיע בבדיקה כ'בקשה שלא כובדה'."
     : "חייל מסוים חייב לקבל משבצת מסוימת. המנוע משבץ אותה קודם, לא מזיז אותה, ובונה את שאר הטבלה סביבה (23.11). אם היא סותרת אילוץ קשיח, זה יוצג בתוצאה.";
@@ -130,7 +132,7 @@ function kindUI() {
 function describe(c) {
   const range = c.d1 === c.d2 ? `${DAYN[dow(c.d1)]} ${dm(c.d1)}` : `<bdi dir="ltr">${dm(c.d1)}–${dm(c.d2)}</bdi>`;
   if (c.kind === "vac") { const x = sol(c.soldier_id);
-    return `${range} · יוצא ${dm(addDays(c.d1, -1))} ב-${c.leave_hm || "12:00"}, חוזר ${dm(addDays(c.d2, 1))} ב-${c.return_hm || (x.harig ? "15:00" : "12:00")}`; }
+    return `${range} · יוצא ${dm(addDays(c.d1, -1))} ב-${c.leave_hm || V.out}, חוזר ${dm(addDays(c.d2, 1))} ב-${c.return_hm || (x.harig ? V.backHarig : V.back)}`; }
   if (c.kind === "pin") { const q = c.slot || {};
     return q.k === "k" ? `מטבח ${DAYN[dow(q.d1)]} ${dm(q.d1)}` : `${esc(q.pos)} ${DAYN[dow(q.date)]} ${dm(q.date)} · <bdi dir="ltr">${String(q.h).padStart(2, "0")}:00–${String((+q.h + 4) % 24).padStart(2, "0")}:00</bdi>${+q.h < 8 ? ` (הלילה שאחרי ${dm(q.date)})` : ""}`; }
   return `לא לשבץ ${range}`;
@@ -149,13 +151,13 @@ function draw() {
 }
 function reset() {
   editing = null; $("fTitle").textContent = "אילוץ חדש"; $("save").textContent = "הוסף"; $("cancel").hidden = true;
-  ["fWho", "fD1", "fD2", "fBack", "fNote", "pD", "pH"].forEach(id => $(id).value = ""); $("fOut").value = "12:00"; $("fKind").value = "חופשה מאושרת"; $("pPos").value = "ש.ג"; kindUI();
+  ["fWho", "fD1", "fD2", "fBack", "fNote", "pD", "pH"].forEach(id => $(id).value = ""); $("fOut").value = V.out; $("fKind").value = "חופשה מאושרת"; $("pPos").value = "ש.ג"; kindUI();
 }
 function edit(id) {
   const c = CON.find(x => x.id === id); editing = c;
   $("fTitle").textContent = "עריכת אילוץ"; $("save").textContent = "שמור"; $("cancel").hidden = false;
   $("fWho").value = sol(c.soldier_id).n || ""; $("fKind").value = KIND[c.kind]; $("fNote").value = c.note || "";
-  $("fD1").value = dm(c.d1); $("fD2").value = c.d2 !== c.d1 ? dm(c.d2) : ""; $("fOut").value = c.leave_hm || "12:00"; $("fBack").value = c.return_hm || "";
+  $("fD1").value = dm(c.d1); $("fD2").value = c.d2 !== c.d1 ? dm(c.d2) : ""; $("fOut").value = c.leave_hm || V.out; $("fBack").value = c.return_hm || "";
   if (c.kind === "pin") { const q = c.slot; $("pD").value = dm(q.date || q.d1); $("pPos").value = q.k === "k" ? "מטבח" : q.pos; $("pH").value = q.k === "g" ? `${String(q.h).padStart(2, "0")}:00` : ""; }
   kindUI(); $("form").scrollIntoView({ behavior: "smooth" });
 }
@@ -177,7 +179,7 @@ $("save").onclick = async () => {
     if (!d1 || !d2) return bad("התאריך לא ברור. אפשר להקליד למשל 14.12 או 14/12."); if (d2 < d1) return bad("תאריך הסיום מוקדם מתאריך ההתחלה.");
     row.d1 = d1; row.d2 = d2;
     if (k === "vac") { const o = parseHM($("fOut").value), b = parseHM($("fBack").value);
-      if (o === null || b === null) return bad("השעה לא ברורה. אפשר להקליד למשל 12:00 או 20."); row.leave_hm = o && o !== "12:00" ? o : null; row.return_hm = b || null; }
+      if (o === null || b === null) return bad("השעה לא ברורה. אפשר להקליד למשל 12:00 או 20."); row.leave_hm = o && o !== V.out ? o : null; row.return_hm = b || null; }
   }
   $("save").disabled = true; status("busy", "שומר…");
   const q = editing ? sb.from("constraints").update(row).eq("id", editing.id) : sb.from("constraints").insert(row);

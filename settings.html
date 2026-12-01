@@ -55,6 +55,16 @@ bdi{unicode-bidi:isolate}
     <p class="hint">התאריך עצמו נמצא בכרטיס של כל חייל במסך נתוני חיילים.</p>
   </div>
 
+  <div class="card">
+    <h2>שעות חופשה (1.6)</h2>
+    <p class="hint">ברירת המחדל לכל חופשה מאושרת: יציאה ביום שלפני וחזרה ביום שאחרי. סביב השעות האלה המערכת חוסמת שיבוץ: אין שמירה מאוחרת בלילה שלפני היציאה, אין שמירה בשעות הראשונות אחרי החזרה, ואין מטבח ביום החזרה. לחייל מסוים אפשר לשנות את השעות באילוץ שלו.</p>
+    <div class="grid">
+      <label>יציאה ביום שלפני<input id="vOut" inputmode="numeric" placeholder="12:00"></label>
+      <label>חזרה ביום שאחרי<input id="vBack" inputmode="numeric" placeholder="12:00"></label>
+      <label>חזרה של מוחרג<input id="vBackH" inputmode="numeric" placeholder="15:00"></label>
+    </div>
+  </div>
+
   <div class="row"><button id="save">שמור הגדרות</button><span id="msg"></span></div>
   <p class="hint" id="last"></p>
 
@@ -108,7 +118,7 @@ function draw() {
           <span class="next" data-nx="${esc(t)}|${esc(k)}"></span>
           <span class="who">${who.length ? esc(who.join(", ")) : "אין חיילים בסבב הזה"}</span></label>`; }).join("")}</div></div>`).join("");
   document.querySelectorAll("[data-t]").forEach(i => { i.oninput = () => preview(i); preview(i); });
-  $("hm").value = S.honorMonths;
+  $("hm").value = S.honorMonths; $("vOut").value = S.vac.out; $("vBack").value = S.vac.back; $("vBackH").value = S.vac.backHarig;
   $("last").textContent = row && row.updated_by !== "initial" ? `נשמר לאחרונה ב-${new Date(row.updated_at).toLocaleString("he-IL")}` : "";
 }
 // under each round: the closings that follow, so a mistake is visible before saving
@@ -130,6 +140,10 @@ $("save").onclick = async () => {
   document.querySelectorAll("[data-t]").forEach(i => { const d = parseDate(i.value);
     if (!d || dow(d) !== 4) bad.push(`${i.dataset.t} סבב ${i.dataset.r}`); else next.rounds[i.dataset.t].anchor[i.dataset.r] = d; });
   const hm = +$("hm").value; if (!Number.isInteger(hm) || hm < 0 || hm > 12) bad.push("חודשים לפני שחרור"); else next.honorMonths = hm;
+  // hours: "12", "12:00", "1230" all become HH:MM
+  const toHM = v => { const m = String(v || "").trim().match(/^(\d{1,2})(?::?(\d\d))?$/); return m && +m[1] < 24 && (!m[2] || +m[2] < 60) ? `${String(+m[1]).padStart(2, "0")}:${m[2] || "00"}` : null; };
+  const vo = toHM($("vOut").value), vb = toHM($("vBack").value), vh = toHM($("vBackH").value);
+  if (!vo || !vb || !vh) bad.push("שעות חופשה (למשל 12:00)"); else next.vac = { out: vo, back: vb, backHarig: vh };
   if (bad.length) { $("msg").innerHTML = `<span class="msg bad">לא נשמר. לבדוק: ${bad.map(esc).join(" · ")}</span>`; return; }
   $("save").disabled = true; $("msg").textContent = "שומר…";
   const { error } = await sb.from("settings").upsert({ key: "main", value: next, updated_at: new Date().toISOString(), updated_by: me.email });

@@ -216,7 +216,7 @@ function away(x, s, e, strict) {
     const out = dt(t) + (strict ? 0 : (x.harig ? 10 : 12) * HR), back = dt(t) + 3 * DAY + (strict ? (x.harig ? 20 : 16) : (x.harig ? 15 : 12)) * HR;
     if (s < back && e > out) return "בבית בסופ\"ש"; }
   for (const c of CON.filter(c => c.soldier_id === x.id && c.kind === "vac")) {
-    const out = dt(addDays(c.d1, -1)) + (parseHM(c.leave_hm) ?? 12) * HR, back = dt(addDays(c.d2, 1)) + (parseHM(c.return_hm) ?? (x.harig ? 15 : 12)) * HR;
+    const out = dt(addDays(c.d1, -1)) + (parseHM(c.leave_hm) ?? parseHM(SET.vac.out)) * HR, back = dt(addDays(c.d2, 1)) + (parseHM(c.return_hm) ?? parseHM(x.harig ? SET.vac.backHarig : SET.vac.back)) * HR;
     if (strict ? (s < back + (x.harig ? 5 : 4) * HR && e > out - 12 * HR) : (s < back && e > out)) return "בחופשה מאושרת"; }
   return "";
 }
