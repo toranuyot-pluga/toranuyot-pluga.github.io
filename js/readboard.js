@@ -70,7 +70,9 @@ export function readBoard(px, W, H, ch, nDays) {
         // ours ("קשר") or a "נגד" only when it clearly fills the cell: a cell that is half another colour is not
         const all = Object.values(cnt).reduce((a, b) => a + b, 0), es = Object.entries(cnt).sort((p, q) => q[1] - p[1]);
         let k = es[0]; if (k && (k[0] === "pink" || k[0] === "green") && k[1] < all * 0.55) k = es[1] || null;
-        cells.push({ k: k ? k[0] : "black", box: [Math.round((cx - cw / 2) * f), Math.round((top + rh * i) * f), Math.round(cw * f), Math.round(rh * f)] }); }
+        // unclear (4.2: a cell that is unclear in the scan is an exception for the editor): pink or green fills between 30% and 55% of it
+        const pk = (cnt.pink || 0) / (all || 1), gr = (cnt.green || 0) / (all || 1), amb = (pk >= 0.3 && pk < 0.55) || (gr >= 0.3 && gr < 0.55);
+        cells.push({ k: k ? k[0] : "black", amb, ambOf: pk >= gr ? "pink" : "green", box: [Math.round((cx - cw / 2) * f), Math.round((top + rh * i) * f), Math.round(cw * f), Math.round(rh * f)] }); }
       cols.push({ cx: cx * f, top: Math.round(top * f), bot: Math.round(bot * f), rowH: rh * f, cells });
     }
     return { x0: b.x0 * f, x1: b.x1 * f, cols };
@@ -81,11 +83,13 @@ export function readBoard(px, W, H, ch, nDays) {
 // to the board layout. Guards: ש.ג is the table on the left, מחפה on the right; hour columns from left to right are
 // 08–12 … 04–08, as in the רס"ר file. Kitchens: the number of pink cells in each row.
 export function toLayout(res, days) {
-  const out = { kind: res.kind, g: {}, k: {}, green: [], warn: [] }, HOURS = [8, 12, 16, 20, 0, 4], POS = ["ש.ג", "מחפה"];
+  const out = { kind: res.kind, g: {}, k: {}, green: [], amb: [], warn: [] }, HOURS = [8, 12, 16, 20, 0, 4], POS = ["ש.ג", "מחפה"];
   if (!res.kind) { out.warn.push("לא זוהתה טבלה בתמונה"); return out; }
   if (res.kind === "guards") res.tables.forEach((t, ti) => t.cols.forEach((col, ci) => col.cells.forEach((c, r) => { const d = days[r], hr = HOURS[ci];
     if (c.k === "pink") ((out.g[d] ||= {})[POS[ti]] ||= []).push(hr);
-    if (c.k === "green") out.green.push({ d, pos: POS[ti], h: hr, box: c.box }); })));
-  else res.tables[0].cols.forEach(col => col.cells.forEach((c, r) => { if (c.k === "pink") out.k[days[r]] = (out.k[days[r]] || 0) + 1; }));
+    if (c.k === "green") out.green.push({ d, pos: POS[ti], h: hr, box: c.box });
+    if (c.amb) out.amb.push({ k: "g", d, pos: POS[ti], h: hr, box: c.box, of: c.ambOf }); })));
+  else res.tables[0].cols.forEach((col, ci) => col.cells.forEach((c, r) => { if (c.k === "pink") out.k[days[r]] = (out.k[days[r]] || 0) + 1;
+    if (c.amb) out.amb.push({ k: "k", d: days[r], col: ci + 1, box: c.box, of: c.ambOf }); }));
   return out;
 }

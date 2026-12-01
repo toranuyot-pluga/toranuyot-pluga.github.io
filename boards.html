@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<script src="./js/display.js?v=20261201f"></script>
+<script src="./js/display.js?v=20261201g"></script>
 <title>לוחות הרס"ר – טבלת תורנויות</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
 <style>
@@ -56,6 +56,14 @@ td.c button.n{background:var(--green);color:#000}
 td.c.ng{background:var(--green)} td.c.ng button{height:18px;min-height:0;font-size:11px;line-height:18px}
 td.c.ng{vertical-align:top;padding:0 2px 3px}
 td.c.ng input{display:block;width:100%;box-sizing:border-box;min-height:0;height:24px;padding:0 3px;border:1px solid #6b8f6b;border-radius:3px;font-size:12px;font-weight:700;text-align:center;background:#fff}
+.steps{display:flex;flex-wrap:wrap;gap:6px;position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0}
+.stepbtn{font:inherit;font-weight:700;font-size:.9rem;border:1px solid var(--line);background:var(--soft);color:var(--fg);border-radius:99px;padding:6px 14px;min-height:36px;cursor:pointer}
+.stepbtn[aria-current="step"]{background:var(--head);color:#fff;border-color:var(--head)}
+.stepbtn.run{border-color:var(--accent);color:var(--accent);background:transparent}
+.stepbtn.run[aria-current="step"]{background:var(--accent);color:#fff}
+.hype{font-family:var(--f-display);font-size:1.35rem;font-weight:700;color:#1aa3c8;margin:4px 0;text-align:center}
+html.dark .hype{color:#6fd6f0}
+h3{font-family:var(--f-display);font-size:.98rem;margin:6px 0 2px}
 ul.mon{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 ul.mon li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--soft);padding-top:6px;flex-wrap:wrap}
 .mtag{display:inline-block;border-radius:4px;padding:0 6px;font-size:.78rem;font-weight:700}
@@ -116,22 +124,41 @@ bdi{unicode-bidi:isolate}
       <div class="totals" id="totals"></div>
     </div>
 
+    <nav class="steps" aria-label="שלבי טבלה חדשה">
+      <button class="stepbtn" data-t="u">1. העלאה</button><button class="stepbtn" data-t="x">2. חריגות</button><button class="stepbtn" data-t="c">3. אילוצים</button>
+      <button class="stepbtn" data-t="w">4. שישי–שבת</button><button class="stepbtn" data-t="v">5. בדיקה</button><button class="stepbtn run" data-t="s">שיבוץ ופרסום</button>
+    </nav>
+
+    <div id="uPane">
+      <p class="hype">הגיע הזמן, יאללה תעמיס תעמיס אבאלה!</p>
     <div class="card">
-      <h2>מילוי אוטומטי מקובצי הרס"ר</h2>
+      <h2>העלאת שני הלוחות</h2>
       <p class="hint">בוחרים את הקובץ של לוח השמירות, של לוח המטבחים, או את שניהם יחד: PDF כמו שמגיע מהרס"ר, או צילום. המערכת מזהה את התאים הוורודים ("קשר"), ואתה מסמן אילו מהתאים הירוקים הם "נגד קשר". הקובץ נקרא כאן בדפדפן ולא נשלח לשום מקום.</p>
       <p class="hint">⚠ הקובץ צריך להתחיל ולהסתיים באותם תאריכים כמו הלוח שלמעלה.</p>
       <input type="file" id="rbFile" accept=".pdf,application/pdf,image/*" multiple>
       <div id="rbOut"></div>
     </div>
 
-    <div class="tabs" role="group" aria-label="סוג לוח">
-      <button class="tab" data-t="g" aria-pressed="true">לוח שמירות</button>
-      <button class="tab" data-t="k" aria-pressed="false">לוח מטבחים</button>
-      <button class="tab" data-t="s" aria-pressed="false">שיבוץ</button>
+      <div class="card"><h2>מה הועלה</h2><div id="upStatus"></div><div id="upMsg"></div>
+        <div class="row"><button class="ghost" data-go2="x">המשך לחריגות ←</button></div></div>
     </div>
 
-    <div id="sPane" hidden>
+    <div id="xPane" hidden><div class="card"><h2>חריגות שנמצאו</h2><div id="xBody"></div><div class="row"><button class="ghost" data-go2="c">המשך לאילוצים ←</button></div></div></div>
+
+    <div id="cPane" hidden>
       <div id="monBox" class="card"></div>
+      <div class="row"><button class="ghost" data-go2="w">המשך לשישי–שבת ←</button></div>
+    </div>
+
+    <div id="wPane" hidden><div class="card"><h2>מטבחי שישי–שבת</h2>
+      <p class="hint">לכל סופ"ש בוחרים: מטבח אחד (שישי ושבת הם מטבח אחד לאותו חייל), או לפצל לשני חיילים (לכל אחד נספר מטבח). כשמספר התאים בשישי ובשבת שונה, צריך להחליט. זה לא חוסם.</p>
+      <div id="wBody"></div><div class="row"><button class="ghost" data-go2="v">המשך לבדיקה ←</button></div></div></div>
+
+    <div id="vPane" hidden><div class="card"><h2>בדיקה לפני שיבוץ</h2>
+      <p class="hint">הטבלה ריקה משמות, במבנה המוכר. אפשר לתקן כל תא בלחיצה. "נגד קשר" (ירוק) משובץ ידנית: מזינים שם בתא.</p>
+      <div id="vChk"></div></div></div>
+
+    <div id="sPane" hidden>
       <div class="card">
         <h2>הפעלת המנוע</h2>
         <p class="hint">המנוע משבץ את החיילים מ"נתוני חיילים" במשבצות של הלוח הזה. הוא רץ בשרת של GitHub, לא במחשב שלך, ואפשר לסגור את הדף בזמן שהוא עובד.</p>
@@ -175,8 +202,8 @@ bdi{unicode-bidi:isolate}
 </div>
 
 <script type="module">
-import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261201f";
-import { readBoard, toLayout } from "./js/readboard.js?v=20261201f";
+import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261201g";
+import { readBoard, toLayout } from "./js/readboard.js?v=20261201g";
 const $ = id => document.getElementById(id);
 const HOURS = [8, 12, 16, 20, 0, 4], POS = ["ש.ג", "מחפה"], DOW = ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", "ש'"];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -189,7 +216,7 @@ const days = (a, b) => { const o = []; for (let d = a; d <= b && o.length < 120;
 
 const me = await requireEditor();
 if (!me) throw 0;
-let boards = [], cur = null, tab = "g", timer = null;
+let boards = [], cur = null, tab = "u", timer = null;
 
 async function load() {
   const { data, error } = await sb.from("boards").select("*").order("start_date", { ascending: false });
@@ -233,15 +260,26 @@ function openBoard(id, fresh) {
   if (fresh) days(cur.start_date, cur.end_date).forEach(d => { if (dow(d) === 5 && d < cur.end_date && !L.fs.includes(d)) L.fs.push(d); });
   $("list").hidden = true; $("ed").hidden = false; $("listActions").hidden = true; $("delAsk").hidden = true;
   $("fTitle").value = cur.title; $("fStart").value = cur.start_date; $("fEnd").value = cur.end_date; $("rangeMsg").innerHTML = "";
+  tab = fresh ? "u" : (L.step || "u");
   draw(); if (fresh) save();
 }
 function draw() {
   const L = cur.layout, ds = days(cur.start_date, cur.end_date), c = counts(L);
   $("totals").textContent = `${ds.length} ימים · ${c.g} שמירות של הפלוגה · ${c.n} נגד קשר · ${c.k} מטבחים`;
-  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-pressed", t.dataset.t === tab));
-  $("gPane").hidden = tab !== "g"; $("kPane").hidden = tab !== "k"; $("sPane").hidden = tab !== "s";
+  document.querySelectorAll(".stepbtn").forEach(t => t.setAttribute("aria-current", t.dataset.t === tab ? "step" : "false"));
+  for (const [k, id] of Object.entries({ u: "uPane", x: "xPane", c: "cPane", w: "wPane", v: "vPane", s: "sPane" })) $(id).hidden = tab !== k;
+  $("gPane").hidden = $("kPane").hidden = tab !== "v";
+  if (L.step !== tab) { L.step = tab; save(); }
   if (tab === "s") { drawRuns(); return; }
-  if (tab === "g") {
+  if (tab === "u") { drawUp(); return; }
+  if (tab === "x") { drawEx(); return; }
+  if (tab === "c") { drawMonth(); return; }
+  if (tab === "w") { drawWk(); return; }
+  drawG(); drawK(); drawCheck();
+}
+function drawG() {
+  const L = cur.layout, ds = days(cur.start_date, cur.end_date);
+  {
     $("gBody").innerHTML = ds.map((d, i) => POS.map((p, j) => {
       const q = (L.g[d] && L.g[d][p]) || [], n = (L.n[d] && L.n[d][p]) || [], we = [4, 5, 6].includes(dow(d));
       return `<tr class="${j ? "mh" : "sg"}">${j ? "" : `<td class="dt" rowspan="2">${dm(d)}</td><td class="dw${we ? " we" : ""}" rowspan="2">${DOW[dow(d)]}</td>`}
@@ -256,7 +294,11 @@ function draw() {
     }).join("")).join("");
     ngNames();
     $("gBody").querySelectorAll("[data-ng]").forEach(i => i.oninput = () => { const v = i.value.trim(), N = cur.layout.nn ||= {}; if (v) N[i.dataset.ng] = v; else delete N[i.dataset.ng]; i.classList.toggle("empty", !v); save(); });
-  } else {
+  }
+}
+function drawK() {
+  const L = cur.layout, ds = days(cur.start_date, cur.end_date);
+  {
     const sats = new Set(L.fs.map(f => addDays(f, 1)));
     $("kBody").innerHTML = ds.map(d => {
       const we = [4, 5, 6].includes(dow(d)), joined = sats.has(d), isFri = dow(d) === 5 && d < cur.end_date;
@@ -288,10 +330,12 @@ document.addEventListener("click", e => {
     const d = b.dataset.k; L.k[d] = Math.max(0, Math.min(6, (L.k[d] || 0) + +b.dataset.v)); if (!L.k[d]) delete L.k[d];
     draw(); save();
   } else if (b.dataset.t) { tab = b.dataset.t; draw(); }
+  else if (b.dataset.go2) { tab = b.dataset.go2; draw(); scrollTo(0, 0); }
 });
 document.addEventListener("change", e => {
   const x = e.target; if (!cur || !x.dataset.fs) return;
   const L = cur.layout, f = x.dataset.fs, s = addDays(f, 1);
+  (L.kw ||= {})[f] = Object.assign(L.kw[f] || { f: L.k[f] || 0, s: L.k[s] || 0 }, { dec: x.checked ? "one" : "split" });
   if (x.checked) { if (!L.fs.includes(f)) L.fs.push(f); if (L.k[s] && !L.k[f]) L.k[f] = L.k[s]; delete L.k[s]; }
   else { L.fs = L.fs.filter(v => v !== f); if (L.k[f]) L.k[s] = L.k[f]; }
   draw(); save();
@@ -397,13 +441,14 @@ function cropURL(P, [x, y, w, h]) {
 let READ = null;
 $("rbFile").onchange = async () => {
   const files = [...$("rbFile").files]; if (!files.length) return;
-  const ds = days(cur.start_date, cur.end_date); READ = { g: null, k: null, green: [], warn: [] };
+  const ds = days(cur.start_date, cur.end_date); READ = { g: null, k: null, green: [], amb: [], warn: [], names: {} };
   $("rbOut").innerHTML = '<p class="hint">קורא…</p>';
   for (const f of files) {
     try {
       const P = await pixelsOf(f), L = toLayout(readBoard(P.px, P.W, P.H, P.ch, ds.length), ds);
-      if (L.kind === "guards") { READ.g = L.g; READ.green = L.green.map(g => ({ ...g, img: cropURL(P, g.box), on: false })); }
-      else if (L.kind === "kitchens") READ.k = L.k;
+      if (L.kind === "guards") { READ.g = L.g; READ.names.g = f.name; READ.green = L.green.map(g => ({ ...g, img: cropURL(P, g.box) })); }
+      else if (L.kind === "kitchens") { READ.k = L.k; READ.names.k = f.name; }
+      READ.amb.push(...L.amb.map(x => ({ ...x, img: cropURL(P, x.box) })));
       READ.warn.push(...L.warn.map(w => `${f.name}: ${w}`));
     } catch (e) { READ.warn.push(`${f.name}: ${e.message || e}`); }
   }
@@ -415,23 +460,27 @@ function drawRead() {
   const nK = R.k ? Object.values(R.k).reduce((a, b) => a + b, 0) : 0;
   $("rbOut").innerHTML = `${R.warn.map(w => `<div class="msg bad">${esc(w)}</div>`).join("")}
     ${R.g ? `<p>לוח שמירות: זוהו <b>${nG}</b> תאי "קשר" (ורוד), ${dm(ds[0])}–${dm(ds[ds.length - 1])}.</p>` : ""}
-    ${R.green.length ? `<p><b>תאים ירוקים ("נגד"):</b> סמן את אלה שכתוב בהם <b>נגד קשר</b>. השאר לא שלנו (4.2).</p>
-      <div class="ngpick">${R.green.map((g, i) => `<label><input type="checkbox" data-gi="${i}"${g.on ? " checked" : ""}><img src="${g.img}" alt=""><span>${DOW[dow(g.d)]} ${dm(g.d)} · ${g.pos} <bdi dir="ltr">${String(g.h).padStart(2, "0")}:00</bdi></span></label>`).join("")}</div>` : ""}
+    ${R.green.length || R.amb.length ? `<p>${R.green.length ? `${R.green.length} תאים ירוקים ("נגד")` : ""}${R.green.length && R.amb.length ? " ו-" : ""}${R.amb.length ? `${R.amb.length} תאים לא ברורים` : ""}: מחליטים עליהם בשלב 2 (חריגות).</p>` : ""}
     ${R.k ? `<p>לוח מטבחים: זוהו <b>${nK}</b> מטבחים. שישי ושבת שיש בשניהם מטבח מאוחדים למטבח אחד.</p>` : ""}
     ${R.g || R.k ? `<p class="hint">"החל" מחליף את מה שמסומן כרגע בלוח${R.g && R.k ? "ות" : R.g ? " השמירות" : " המטבחים"}. אחר כך כדאי להשוות לקובץ בעין, ואפשר לתקן כל תא בלחיצה.</p>
       <div class="row"><button id="rbApply">החל על הלוח</button><button class="ghost" id="rbNo">ביטול</button></div>` : ""}`;
-  $("rbOut").querySelectorAll("[data-gi]").forEach(c => c.onchange = () => R.green[+c.dataset.gi].on = c.checked);
   if ($("rbNo")) $("rbNo").onclick = () => { READ = null; $("rbFile").value = ""; drawRead(); };
   if ($("rbApply")) $("rbApply").onclick = () => {
     const L = cur.layout;
-    if (R.g) { L.g = JSON.parse(JSON.stringify(R.g)); L.n = {}; for (const g of R.green.filter(g => g.on)) ((L.n[g.d] ||= {})[g.pos] ||= []).push(g.h);
-      const keep = new Set(Object.entries(L.n).flatMap(([d, p]) => Object.entries(p).flatMap(([q, hs]) => hs.map(h => ngKey(d, q, h)))));
-      if (L.nn) for (const k of Object.keys(L.nn)) if (!keep.has(k)) delete L.nn[k]; }
-    if (R.k) { const k = { ...R.k }, fs = [];
-      for (const d of ds) if (dow(d) === 5 && d < cur.end_date) { const sat = addDays(d, 1); if (k[d] && k[sat]) { k[d] = Math.max(k[d], k[sat]); delete k[sat]; fs.push(d); } }
-      L.k = k; L.fs = fs; }
-    tidy(); READ = null; $("rbFile").value = ""; $("rbOut").innerHTML = '<div class="msg" style="background:#e0f2e3;color:#14532d">הוחל ✓ כדאי להשוות עכשיו את הלוח לקובץ.</div>';
-    if (R.g) tab = "g"; else if (R.k) tab = "k"; draw(); save();
+    L.src ||= {};
+    if (R.g) { L.g = JSON.parse(JSON.stringify(R.g)); L.n = {}; L.nn = {}; L.greens = R.green.map(({ d, pos, h }) => ({ d, pos, h }));
+      R.green.forEach(g => CROPS[cellKey({ k: "g", ...g })] = g.img);
+      L.src.g = { name: R.names.g, n: Object.values(R.g).reduce((s, p) => s + Object.values(p).reduce((a, h) => a + h.length, 0), 0), green: R.green.length }; }
+    // unclear cells of a board that was read again are replaced
+    L.ex = (L.ex || []).filter(x => !(R.g && x.k === "g") && !(R.k && x.k === "k")).concat(R.amb.map(({ k, d, pos, h, col, of }) => ({ k, d, pos, h, col, of, dec: null })));
+    R.amb.forEach(x => CROPS[cellKey(x)] = x.img);
+    if (R.k) { L.k = { ...R.k }; L.fs = []; L.kw = {};
+      for (const d of ds) if (dow(d) === 5 && d < cur.end_date) { const sat = addDays(d, 1), f = L.k[d] || 0, s2 = L.k[sat] || 0;
+        L.kw[d] = { f, s: s2, dec: f && s2 ? (f === s2 ? "one" : null) : "none" };
+        if (L.kw[d].dec === "one") { L.fs.push(d); L.k[d] = Math.max(f, s2); delete L.k[sat]; } }
+      L.src.k = { name: R.names.k, n: Object.values(R.k).reduce((a, b) => a + b, 0) }; }
+    tidy(); READ = null; $("rbFile").value = ""; $("rbOut").innerHTML = '<div class="msg" style="background:#e0f2e3;color:#14532d">הוחל ✓</div>';
+    tab = (L.greens || []).length || L.ex.length ? "x" : "w"; draw(); save(); scrollTo(0, 0);
   };
 }
 
@@ -473,6 +522,119 @@ async function drawMonth() {
     if (error) { $("monMsg").innerHTML = `<span class="msg bad">לא הוסר: ${esc(error.message)}</span>`; b.disabled = false; return; }
     drawMonth();
   });
+}
+
+// ---- "טבלה חדשה" in five steps (5.3: 19.11, approved 24–25.11): העלאה, חריגות, אילוצים, שישי–שבת, בדיקה, and then שיבוץ.
+// Free movement between the steps; the step and every decision are saved with the board, so leaving and coming back continues.
+const CROPS = {};                                   // small pictures of cells from this session's upload (not saved)
+const cellKey = x => x.k === "k" ? `k|${x.d}|${x.col}` : `g|${x.d}|${x.pos}|${x.h}`;
+const exTxt = x => x.k === "k" ? `לוח מטבחים · ${DOW[dow(x.d)]} ${dm(x.d)} · עמדה ${x.col}` : `לוח שמירות · ${DOW[dow(x.d)]} ${dm(x.d)} · ${x.pos} <bdi dir="ltr">${String(x.h).padStart(2, "0")}:00</bdi>`;
+
+// step 1: what was uploaded, "הסר קובץ", and a gap or overlap with the boards around it (19.11)
+function neighbours() {
+  const others = boards.filter(b => b.id !== cur.id), prev = others.filter(b => b.end_date < cur.start_date).sort((a, b) => b.end_date.localeCompare(a.end_date))[0];
+  const over = others.filter(b => b.start_date <= cur.end_date && b.end_date >= cur.start_date), out = [];
+  if (prev && addDays(prev.end_date, 1) < cur.start_date) { const gap = days(addDays(prev.end_date, 1), addDays(cur.start_date, -1));
+    out.push(`הטבלה הקודמת ("${esc(prev.title)}") הסתיימה ב-${dm(prev.end_date)}, והלוח הזה מתחיל ב-${dm(cur.start_date)}. <b>${gap.length === 1 ? `יום ${dm(gap[0])} לא מכוסה` : `${gap.length} ימים (${dm(gap[0])}–${dm(gap[gap.length - 1])}) לא מכוסים`}</b> באף טבלה.`); }
+  for (const b of over) out.push(`הלוח חופף ל"${esc(b.title)}" (${dm(b.start_date)}–${dm(b.end_date)}). ימים כפולים ייספרו פעמיים.`);
+  return out;
+}
+function drawUp() {
+  const L = cur.layout, S = L.src || {}, c = counts(L), nb = neighbours();
+  $("upStatus").innerHTML = `<ul class="mon">
+    <li><span><b>לוח שמירות</b> ${S.g ? `· ${esc(S.g.name)} · זוהו ${S.g.n} תאי "קשר"${S.g.green ? ` ו-${S.g.green} תאים ירוקים` : ""}` : c.g ? `· סומן ידנית (${c.g} שמירות)` : '<span class="hint">· לא הועלה</span>'}</span>
+      ${S.g || c.g ? '<button class="link" data-rmf="g" style="color:var(--bad)">הסר קובץ</button>' : ""}</li>
+    <li><span><b>לוח מטבחים</b> ${S.k ? `· ${esc(S.k.name)} · זוהו ${S.k.n} מטבחים` : c.k ? `· סומן ידנית (${c.k} מטבחים)` : '<span class="hint">· לא הועלה</span>'}</span>
+      ${S.k || c.k ? '<button class="link" data-rmf="k" style="color:var(--bad)">הסר קובץ</button>' : ""}</li></ul>
+    ${nb.map(t => `<div class="msg warn">⚠ ${t}</div>`).join("")}`;
+  $("upStatus").querySelectorAll("[data-rmf]").forEach(b => b.onclick = () => {
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "בטוח? לחץ שוב"; return; }
+    // 19.11: decisions that belonged to the removed board are reset
+    if (b.dataset.rmf === "g") { L.g = {}; L.n = {}; L.nn = {}; L.greens = []; L.ex = (L.ex || []).filter(x => x.k !== "g"); delete (L.src ||= {}).g; }
+    else { L.k = {}; L.fs = []; L.kw = {}; L.ex = (L.ex || []).filter(x => x.k !== "k"); delete (L.src ||= {}).k; }
+    save(); draw(); $("upMsg").innerHTML = '<div class="msg ok">הקובץ הוסר. אפשר להעלות את הקובץ הנכון. החלטות שנגעו ללוח הזה התאפסו.</div>';
+  });
+}
+
+// step 2: exceptions (4.2), all at once. Green cells: which are "נגד קשר". Unclear cells: ours, or ignore. Never blocking (22.11).
+function drawEx() {
+  const L = cur.layout, G = L.greens || [], X = L.ex || [], isN = g => ((L.n[g.d] || {})[g.pos] || []).includes(g.h);
+  const open = X.filter(x => !x.dec).length;
+  $("xBody").innerHTML = `${!G.length && !X.length ? '<p class="hint">אין חריגות. אם הלוח סומן ידנית, אין מה להחליט כאן.</p>' : ""}
+    ${G.length ? `<h3>תאים ירוקים ("נגד") · ${G.filter(isN).length} סומנו כנגד קשר</h3>
+      <p class="hint">כל ה"נגד" ירוקים, ורק "נגד קשר" שלנו (4.2). מסמנים את אלה שכתוב בהם <b>נגד קשר</b>. השאר לא שלנו.</p>
+      <div class="ngpick">${G.map((g, i) => `<label><input type="checkbox" data-gi="${i}"${isN(g) ? " checked" : ""}>${CROPS[cellKey({ k: "g", ...g })] ? `<img src="${CROPS[cellKey({ k: "g", ...g })]}" alt="">` : '<span class="hint">(התמונה זמינה רק מיד אחרי ההעלאה)</span>'}<span>${DOW[dow(g.d)]} ${dm(g.d)} · ${g.pos} <bdi dir="ltr">${String(g.h).padStart(2, "0")}:00</bdi></span></label>`).join("")}</div>` : ""}
+    ${X.length ? `<h3 style="margin-top:10px">תאים לא ברורים בסריקה · ${open ? `<span style="color:var(--bad)">${open} עוד לא הוחלטו</span>` : "הכול הוחלט ✓"}</h3>
+      <p class="hint">הצבע לא חד (למשל חצי ורוד). מחליטים על כל אחד, וההחלטה נשמרת לחודש הזה. חריגה שלא הוחלטה לא חוסמת, אבל תופיע כאזהרה לפני השיבוץ.</p>
+      <ul class="mon">${X.map((x, i) => `<li><span>${CROPS[cellKey(x)] ? `<img src="${CROPS[cellKey(x)]}" alt="" style="max-width:160px;vertical-align:middle;border-radius:4px;margin-inline-end:8px">` : ""}${exTxt(x)} · <span class="hint">${x.of === "green" ? "ירוק חלקי" : "ורוד חלקי"}</span></span>
+        <span class="row"><button class="${x.dec === "ours" ? "" : "ghost"}" data-xd="${i}" data-v="ours">זו תורנות שלנו</button><button class="${x.dec === "ignore" ? "" : "ghost"}" data-xd="${i}" data-v="ignore">להתעלם</button></span></li>`).join("")}</ul>` : ""}`;
+  $("xBody").querySelectorAll("[data-gi]").forEach(c => c.onchange = () => { const g = G[+c.dataset.gi], n = ((L.n[g.d] ||= {})[g.pos] ||= []);
+    if (c.checked && !n.includes(g.h)) n.push(g.h); if (!c.checked && n.includes(g.h)) n.splice(n.indexOf(g.h), 1); tidy(); save(); drawEx(); });
+  $("xBody").querySelectorAll("[data-xd]").forEach(b => b.onclick = () => { const x = X[+b.dataset.xd], v = b.dataset.v; if (x.dec === v) return;
+    // "ours" adds the duty, "ignore" takes it out again
+    if (x.k === "g") { const q = ((L.g[x.d] ||= {})[x.pos] ||= []); if (v === "ours" && !q.includes(x.h)) q.push(x.h); if (v === "ignore" && q.includes(x.h)) q.splice(q.indexOf(x.h), 1); }
+    else { L.k[x.d] = Math.max(0, (L.k[x.d] || 0) + (v === "ours" ? 1 : x.dec === "ours" ? -1 : 0)); if (!L.k[x.d]) delete L.k[x.d]; }
+    x.dec = v; tidy(); save(); drawEx(); });
+}
+
+// step 4: Friday–Saturday kitchens (4.3): one kitchen for the weekend, or split between two soldiers; unequal counts ask (22.11: not blocking)
+function weekends() {
+  const L = cur.layout, out = []; L.kw ||= {};
+  for (const d of days(cur.start_date, cur.end_date)) if (dow(d) === 5 && d < cur.end_date) {
+    const sat = addDays(d, 1), w = L.kw[d] || (L.kw[d] = L.fs.includes(d) ? { f: L.k[d] || 0, s: L.k[d] || 0, dec: "one" } : { f: L.k[d] || 0, s: L.k[sat] || 0, dec: (L.k[d] || 0) && (L.k[sat] || 0) ? ((L.k[d] === L.k[sat]) ? "split" : null) : "none" });
+    out.push({ fri: d, sat, ...w, unequal: w.f && w.s && w.f !== w.s });
+  }
+  return out;
+}
+function setWeekend(fri, dec) {
+  const L = cur.layout, w = L.kw[fri], sat = addDays(fri, 1); w.dec = dec;
+  if (dec === "one") { if (!L.fs.includes(fri)) L.fs.push(fri); L.k[fri] = Math.max(w.f, w.s); delete L.k[sat]; }
+  else { L.fs = L.fs.filter(x => x !== fri); if (w.f) L.k[fri] = w.f; else delete L.k[fri]; if (w.s) L.k[sat] = w.s; else delete L.k[sat]; }
+  save(); drawWk();
+}
+function drawWk() {
+  const W = weekends();
+  $("wBody").innerHTML = W.length ? `<ul class="mon">${W.map(w => `<li><span><b>שישי–שבת ${dm(w.fri)}–${dm(w.sat)}</b> · בלוח: שישי ${w.f}, שבת ${w.s}${w.unequal ? ' <span class="mtag" style="background:#fff1cc;color:#633900">מספר תאים לא שווה</span>' : ""}</span>
+      ${w.dec === "none" && !(w.f && w.s) ? '<span class="hint">יש מטבח רק באחד הימים</span>' : `<span class="row"><button class="${w.dec === "one" ? "" : "ghost"}" data-wk="${w.fri}" data-v="one">מטבח אחד</button><button class="${w.dec === "split" ? "" : "ghost"}" data-wk="${w.fri}" data-v="split">לפצל לשני חיילים</button>${!w.dec ? ' <span style="color:var(--bad);font-weight:700">לא הוחלט</span>' : ""}</span>`}</li>`).join("")}</ul>`
+    : '<p class="hint">אין סופ"ש בטווח הלוח.</p>';
+  $("wBody").querySelectorAll("[data-wk]").forEach(b => b.onclick = () => setWeekend(b.dataset.wk, b.dataset.v));
+}
+
+// duties fixed in advance that are physically impossible block going on to the run (24.11); a slot that is not ours only warns
+async function pinProblems() {
+  const [{ data: so }, { data: co }] = await Promise.all([sb.from("soldiers").select("id,data"), sb.from("constraints").select("*")]);
+  const S = Object.fromEntries((so || []).map(r => [r.id, r.data])), L = cur.layout, block = [], warn = [];
+  const pins = (co || []).filter(c => c.kind === "pin" && c.slot && (c.slot.date || c.slot.d1) >= cur.start_date && (c.slot.date || c.slot.d1) <= cur.end_date);
+  const lab = c => `${esc((S[c.soldier_id] || {}).n || "?")} · ${c.slot.k === "g" ? `${c.slot.pos} ${dm(c.slot.date)} ${String(c.slot.h).padStart(2, "0")}:00` : `מטבח ${dm(c.slot.d1)}`}`;
+  const seen = {};
+  for (const c of pins) { const q = c.slot, key = q.k === "g" ? `g|${q.date}|${q.pos}|${q.h}` : `k|${q.d1}`;
+    const exists = q.k === "g" ? ((L.g[q.date] || {})[q.pos] || []).includes(+q.h) : (L.k[q.d1] || 0) > 0;
+    if (!exists) warn.push(`${lab(c)}: המשבצת לא קיימת בלוח (לא תא של הפלוגה). הקביעה תבוטל אם לא תתוקן.`);
+    seen[key] = (seen[key] || []).concat(c); if (q.k === "g" && seen[key].length > 1 && seen[key].length === 2) block.push(`שני חיילים נקבעו לאותה משבצת: ${lab(c)}.`);
+    const d = q.k === "g" ? q.date : q.d1, vac = (co || []).find(v => v.kind === "vac" && v.soldier_id === c.soldier_id && v.d1 <= d && v.d2 >= d);
+    if (vac) block.push(`${lab(c)}: בזמן חופשה מאושרת (${dm(vac.d1)}–${dm(vac.d2)}).`);
+  }
+  return { block, warn, n: pins.length };
+}
+
+// step 5: the empty table (both boards, editable) and everything still open before the run
+async function drawCheck() {
+  const L = cur.layout, nb = neighbours(), openX = (L.ex || []).filter(x => !x.dec).length, openW = weekends().filter(w => w.unequal && !w.dec).length;
+  const ngMiss = ngSlots().filter(s => !((L.nn || {})[ngKey(s.d, s.p, s.h)] || "").trim()).length, c = counts(L);
+  $("vChk").innerHTML = '<p class="hint">בודק…</p>';
+  const P = await pinProblems();
+  const warn = [];
+  if (openX) warn.push(`נשארו ${openX} חריגות שלא הוחלט עליהן. <button class="link" data-go="x">לחריגות (שלב 2)</button>`);
+  if (openW) warn.push(`${openW} סופ"ש עם מספר תאים לא שווה לא הוגדרו. <button class="link" data-go="w">לשישי–שבת (שלב 4)</button>`);
+  nb.forEach(t => warn.push(t)); P.warn.forEach(t => warn.push(t + ' <button class="link" data-go="c">לשלב 3</button>'));
+  if (ngMiss) warn.push(`חסרים שמות ב-${ngMiss} משבצות "נגד קשר" (אפשר להזין עכשיו בטבלה למטה, או אחרי השיבוץ).`);
+  if (!c.g && !c.k) warn.push('הלוח ריק: לא סומנה אף משבצת של הפלוגה. <button class="link" data-go="u">להעלאה (שלב 1)</button>');
+  $("vChk").innerHTML = `<p>${c.g} שמירות של הפלוגה · ${c.n} נגד קשר · ${c.k} מטבחים · ${P.n} תורנויות שנקבעו מראש 🔒</p>
+    ${P.block.length ? `<div class="msg bad">🚨 אי אפשר להמשיך לשיבוץ: תורנויות שנקבעו מראש ולא אפשריות פיזית:<br>${P.block.join("<br>")} <button class="link" data-go="c">לתיקון בשלב 3</button></div>` : ""}
+    ${warn.length ? `<div class="msg warn">⚠ שים לב לפני השיבוץ (אזהרה בלבד, אפשר להמשיך):<ul style="margin:4px 0 0;padding-inline-start:18px">${warn.map(w => `<li>${w}</li>`).join("")}</ul></div>` : '<div class="msg ok">✓ אין אזהרות.</div>'}
+    <div class="row"><button id="toRun"${P.block.length ? " disabled" : ""}>המשך לשיבוץ ←</button></div>`;
+  $("vChk").querySelectorAll("[data-go]").forEach(b => b.onclick = () => { tab = b.dataset.go; draw(); scrollTo(0, 0); });
+  $("toRun").onclick = () => { tab = "s"; draw(); scrollTo(0, 0); };
 }
 
 const ngKey = (d, p, h) => `${d}|${p}|${h}`;
