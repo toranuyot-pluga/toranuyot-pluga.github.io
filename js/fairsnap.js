@@ -24,11 +24,11 @@ export async function fairnessSnapshot(sb) {
   // open debts can be older than 60 days
   const { data: old } = await sb.from("fairness_events").select("*").eq("kind", "debt").is("closed_at", null).lt("at", since);
   const debts = open.concat(old || []).map(e => ({ from: name(e.soldier_id) || e.who, to: name(e.other_id) || e.other_who, type: e.type, amount: e.amount }));
-  const swaps = (ev.data || []).filter(e => e.kind === "debt" || (e.kind === "edit" && ["debt", "settle", "conv"].includes((e.data || {}).k)) || e.kind === "convert")
+  const swaps = (ev.data || []).filter(e => (e.kind === "debt" && !(e.data || {}).manual) || (e.kind === "edit" && ["debt", "settle", "conv"].includes((e.data || {}).k)) || e.kind === "convert")
     .map(e => ({ at: e.at, kind: e.kind === "edit" ? e.data.k : e.kind === "convert" ? "conv" : "debt", a: name(e.soldier_id) || e.who, b: name(e.other_id) || e.other_who, type: e.type, n: e.amount,
       sh: ((e.data || {}).sh || []).map(dutyTxt), why: e.kind === "debt" ? e.note || "" : (e.data || {}).why || "" }));
   const notes = {};
-  for (const e of ev.data || []) { const t = eventLine(e, name); if (!t) continue;
+  for (const e of ev.data || []) { if (e.kind === "debt" && (e.data || {}).manual) continue; const t = eventLine(e, name); if (!t) continue;
     for (const id of [e.soldier_id, e.other_id]) if (id && S[id]) (notes[S[id].n] ||= []).push(`${dm(e.at)} · ${t}`); }
   const rows = (f.data || []).filter(x => S[x.soldier_id] && !S[x.soldier_id].off).map(x => { const d = S[x.soldier_id];
     return { n: d.n, d: d.d, ex: !!d.exK, exG: !!d.exG, g: x.bal_g, k: x.bal_k, under_g: x.under_g, under_k: x.under_k, cancelled_mh: x.cancelled_mh, extra_k: x.extra_k,
