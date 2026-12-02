@@ -33,5 +33,7 @@ export async function fairnessSnapshot(sb) {
   const rows = (f.data || []).filter(x => S[x.soldier_id] && !S[x.soldier_id].off).map(x => { const d = S[x.soldier_id];
     return { n: d.n, d: d.d, ex: !!d.exK, exG: !!d.exG, g: x.bal_g, k: x.bal_k, under_g: x.under_g, under_k: x.under_k, cancelled_mh: x.cancelled_mh, extra_k: x.extra_k,
       tmp: (d.tmp || []).filter(t => t.k === "exK" || t.k === "exG").map(t => ({ k: t.k, from: t.from, to: t.to })) }; });
-  return { rows, debts, swaps, notes };
+  // everyone, also those who do not do duties, with male/female: for the compliment in the search box (19.11)
+  const people = Object.values(S).map(d => ({ n: d.n, g: d.g === "f" ? "f" : d.g === "m" ? "m" : "" }));
+  return { rows, debts, swaps, notes, people };
 }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<script src="./js/display.js?v=20261202a"></script>
+<script src="./js/display.js?v=20261202b"></script>
 <title>טבלת תורנויות</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
 <style>
@@ -92,7 +92,7 @@ bdi{unicode-bidi:isolate}
 </script>
 
 <script type="module">
-import { sb } from "./js/sb.js?v=20261202a";
+import { sb } from "./js/sb.js?v=20261202b";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const HOURS = [8, 12, 16, 20, 0, 4], POS = ["ש.ג", "מחפה"], DOW = ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", "ש'"], DAYN = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
@@ -247,28 +247,34 @@ document.addEventListener("click", e => {
 $("q").addEventListener("input", () => { const v = $("q").value.trim(); const names = [...$("names").options].map(o => o.value);
   who = names.includes(v) ? v : (names.filter(n => n.startsWith(v)).length === 1 && v ? names.find(n => n.startsWith(v)) : ""); drawMine(); drawView(); });
 
-// a name with a compliment in the search box (Doron, 19.11): a different one on each load, only for soldiers in the table shown.
-// Tapping the box clears it. The list and the male/female wording are in מחמאות_לחיפוש.md (written by Claude, approved by Doron).
-const PRAISE = {
-  "עידן": ["עידן המטריף", "עידן שמשמרות לילה מפחדות ממנו"], "עמית": ["עמית האלוף", "עמית שאפילו הקפה מתייצב בשבילו"],
-  "אופיר": ["אופיר מכונת הש.ג", "אופיר הבלתי נשכח"], "יעקב": ["יעקב האגדי", "יעקב, הרס\"פ של המחר ⭐"],
-  "אבישי": ["אבישי, אזרח בהתהוות 😎", "אבישי הנצחי"], "נופר": ["נופר המדהימה", "נופר שמאירה את הש.ג"],
-  "אופל": ["אופל התותחית", "אופל שהמטבח מתגעגע אליה"], "אריקה": ["אריקה הבלתי ניתנת לעצירה", "אריקה מלכת השמירות 👑"],
-  "הילה": ["הילה המופלאה", "הילה עם החיוך של ארבע בבוקר"], "לינוי": ["לינוי הגאונה", "לינוי שמחזיקה את קצ\"ק על הכתפיים"],
-  "ליאן": ["ליאן החזקה", "ליאן שכולם מחכים לה 💛"], "מישל": ["מישל הכוכבת", "מישל המהממת"],
-  "נגה": ["נגה הקוסמת", "נגה שמנהלת את המ\"פ בלי להזיע"], "אביב": ["אביב הבלתי מנוצח", "אביב שמביא אביב לכל משמרת 🌸"],
-  "ליאור": ["ליאור הקורן", "ליאור שהלילה נהיה בהיר כשהוא בש.ג 💡"], "נבו": ["נבו המלך", "נבו, פנסיונר של כבוד 🏖️"],
-  "ויקטוריה": ["ויקטוריה המנצחת", "ויקטוריה, ניצחון בכל משמרת 🏆"], "מילאנה": ["מילאנה האופנתית", "מילאנה שהופכת מדים לסטייל"],
-  "אמילי": ["אמילי המבריקה", "אמילי שמתקנת הכול חוץ מהשעה 4 בבוקר 🔧"], "ניצן": ["ניצן הניצחית", "ניצן שעושה שמירות כמו ספורט אולימפי 🥇"]
-};
-const PLAIN = $("q").placeholder;
+// a name with a compliment in the search box (5.2, 19.11): a shared pool of compliments, each in a male and a female form, and every
+// soldier in the draw (also those who do not do duties). The draw goes over everyone in a random order before anyone comes again, and
+// the same compliment never twice in a row; the order is kept in this browser. Tapping the box clears it; leaving it without typing
+// brings a new name. A soldier whose male/female is not set gets a compliment that fits both. (Written by Claude, light and kind.)
+const POOL = [["המדהים", "המדהימה"], ["האלוף", "האלופה"], ["התותח", "התותחית"], ["הבלתי מנוצח", "הבלתי מנוצחת"], ["מלך השמירות 👑", "מלכת השמירות 👑"],
+  ["שמאיר את הש.ג", "שמאירה את הש.ג"], ["הגאון", "הגאונה"], ["המופלא", "המופלאה"], ["שמשמרות לילה מפחדות ממנו", "שמשמרות לילה מפחדות ממנה"],
+  ["שאפילו הקפה מתייצב בשבילו ☕", "שאפילו הקפה מתייצב בשבילה ☕"], ["הבלתי ניתן לעצירה", "הבלתי ניתנת לעצירה"], ["שמחזיק את הפלוגה על הכתפיים", "שמחזיקה את הפלוגה על הכתפיים"],
+  ["הכוכב ⭐", "הכוכבת ⭐"], ["החזק", "החזקה"], ["הקוסם", "הקוסמת"], ["המבריק", "המבריקה"], ["הקורן", "הקורנת"], ["שמביא אור לכל משמרת 💡", "שמביאה אור לכל משמרת 💡"],
+  ["המנצח 🏆", "המנצחת 🏆"], ["האגדי", "האגדית"], ["שהופך כל משמרת לחגיגה 🎉", "שהופכת כל משמרת לחגיגה 🎉"], ["המטריף", "המטריפה"], ["המהמם", "המהממת"]];
+const BOTH = ["עם החיוך של ארבע בבוקר", "עם האנרגיה הכי טובה בפלוגה ⚡", "– אגדה מהלכת", "– השראה לכולנו 🌟", "עם הלב הכי גדול 💛", "– פשוט אש 🔥"];
+const PLAIN = $("q").placeholder, PK = "duty-praise";
 function praise() {
-  const inTable = new Set((cur ? cur.assign : []).map(a => a.who).filter(Boolean)), pool = Object.keys(PRAISE).filter(n => inTable.has(n));
-  if (!pool.length) return;
-  const n = pool[Math.floor(Math.random() * pool.length)], p = PRAISE[n][Math.floor(Math.random() * 2)];
-  $("q").placeholder = `🔍 ${p}`;
+  const people = ((cur && cur.fairness && cur.fairness.people) || []).filter(p => p.n);
+  const list = people.length ? people : [...new Set((cur ? cur.assign : []).map(a => a.who).filter(Boolean))].map(n => ({ n, g: "" }));
+  if (!list.length) return;
+  let st = {}; try { st = JSON.parse(localStorage.getItem(PK) || "{}"); } catch {}
+  const names = list.map(p => p.n);
+  // the round: whoever has not come yet, in a random order; a new round once everyone came; new soldiers join at once
+  let q = (st.q || []).filter(n => names.includes(n));
+  if (!q.length) { q = names.slice(); for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; } }
+  const n = q.shift(), p = list.find(x => x.n === n), opts = p.g ? POOL.map((c, i) => [`p${i}`, c[p.g === "f" ? 1 : 0]]) : BOTH.map((c, i) => [`b${i}`, c]);
+  const pick = opts.filter(o => o[0] !== st.last), [id, c] = pick[Math.floor(Math.random() * pick.length)];
+  try { localStorage.setItem(PK, JSON.stringify({ q, last: id })); } catch {}
+  $("q").placeholder = `🔍 ${n} ${c}`;
 }
 $("q").addEventListener("focus", () => { $("q").placeholder = PLAIN; });
+$("q").addEventListener("blur", () => { if (!$("q").value.trim()) praise(); });
+
 
 try { await refresh(true); } catch (e) { $("boot").textContent = "שגיאה בטעינה. נסה/י לרענן."; throw e; }
 praise();
