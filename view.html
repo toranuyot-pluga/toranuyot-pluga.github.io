@@ -85,6 +85,12 @@ bdi{unicode-bidi:isolate}
     <button type="button" id="dspClose" style="font:inherit;font-weight:700;border:1px solid var(--line);background:var(--soft);color:var(--fg);border-radius:8px;padding:8px;min-height:40px;cursor:pointer;margin-top:6px">סגור</button>
   </div>
 </div>
+<div id="calWin" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px">
+  <div role="dialog" aria-modal="true" aria-label="יומן" style="background:var(--bg);color:var(--fg);border-radius:12px;padding:14px 16px;max-width:440px;width:100%;max-height:92vh;overflow:auto;display:flex;flex-direction:column;gap:8px">
+    <h2>📅 יומן "תורנויות"</h2><div id="calHost" style="display:flex;flex-direction:column;gap:8px"></div>
+    <button type="button" id="calClose" style="font:inherit;font-weight:700;border:1px solid var(--line);background:var(--soft);color:var(--fg);border-radius:8px;padding:8px;min-height:40px;cursor:pointer">סגור</button>
+  </div>
+</div>
 <script>
 // "⚙ הגדרות" for soldiers (23.11): dark display, text size and weight, each soldier for themself
 (function(){ const w=document.getElementById("dspWin"), open=()=>{ Display.controls(document.getElementById("dspHost"),{light:"☀ תצוגה בהירה",dark:"☾ תצוגה כהה",heavy:"מודגש מאוד"}); w.hidden=false; }, shut=()=>{ w.hidden=true; };
@@ -92,7 +98,7 @@ bdi{unicode-bidi:isolate}
 </script>
 
 <script type="module">
-import { sb } from "./js/sb.js?v=20261202b";
+import { sb, SUPABASE_URL, SUPABASE_KEY } from "./js/sb.js?v=20261202b";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const HOURS = [8, 12, 16, 20, 0, 4], POS = ["ש.ג", "מחפה"], DOW = ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", "ש'"], DAYN = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
@@ -142,39 +148,61 @@ function drawMine() {
   $("mine").innerHTML = `<div class="card"><h2>התורנויות של ${esc(who)}: ${g.length} שמירות${g.length ? ` (${["ש.ג", "מחפה"].map(p => `${p} ${g.filter(x => x.pos === p).length}`).join(", ")})` : ""} · ${k.length} מטבחים</h2>
     ${L.length ? `<ul>${L.filter(d => d.t >= nowT).map(li).join("")}</ul>${past.length ? `<button class="link" id="pastBtn">הצג ${past.length} תורנויות שכבר עברו</button><ul id="pastList" hidden>${past.map(li).join("")}</ul>` : ""}` : '<p class="hint">אין תורנויות בטבלה הזו.</p>'}</div>`;
   const pb = $("pastBtn"); if (pb) pb.onclick = () => { $("pastList").hidden = !$("pastList").hidden; };
-  const up = L.filter(d => d.t >= nowT);
-  if (up.length) { $("mine").querySelector(".card").insertAdjacentHTML("beforeend", `<div style="margin-top:10px"><button id="calBtn" style="font:inherit;font-weight:700;border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer;border:1px solid var(--accent,#4a86e8);background:var(--accent,#4a86e8);color:#fff">📅 הוסף ליומן (${up.length})</button></div><p class="hint">התורנויות שעוד לא עברו, עם תזכורת. אם הטבלה משתנה, היומן לא מתעדכן לבד: מוסיפים שוב.</p>`);
-    $("calBtn").onclick = () => addToCalendar(up); }
+  $("mine").querySelector(".card").insertAdjacentHTML("beforeend", `<div style="margin-top:10px"><button id="calBtn" style="font:inherit;font-weight:700;border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer;border:1px solid var(--accent,#4a86e8);background:var(--accent,#4a86e8);color:#fff">📅 ${calKeys()[who] ? "היומן שלי" : "הוסף ליומן שלי"}</button></div><p class="hint">יומן בשם "תורנויות" שמתעדכן לבד מכל טבלה שמתפרסמת.</p>`);
+  $("calBtn").onclick = calOpen;
   $("mine").querySelectorAll("li[data-go]").forEach(li => li.onclick = () => goTo(li.dataset.go));
 }
-// "add to calendar" (1.12): a calendar file (.ics) with this soldier's duties that have not passed yet.
-// Times are local (Israel), a guard has a reminder an hour before, a kitchen is an all-day event with a reminder the evening before.
-const icsDate = s => s.replace(/-/g, ""), icsT = (day, h) => `${icsDate(day)}T${hh(h)}0000`;
-function fold(line) {                       // lines of at most 75 bytes, never cutting a Hebrew letter in half
-  const out = []; let cur = "", n = 0;
-  for (const ch of line) { const b = new TextEncoder().encode(ch).length; if (n + b > 73) { out.push(cur); cur = " "; n = 1; } cur += ch; n += b; }
-  out.push(cur); return out.join("\r\n");
-}
-const icsText = s => String(s).replace(/[\\;,]/g, m => "\\" + m).replace(/\n/g, "\\n");
-function calendar(L) {
-  const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z", ev = [];
-  const code = [...who].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
-  for (const d of L) {
-    const uid = `${cur.board_id}-${d.k}-${d.date}-${d.pos === "מחפה" ? "mh" : d.pos ? "sg" : ""}-${d.h ?? ""}-${code}@toranuyot-pluga.github.io`;
-    if (d.k === "g") { const end = d.h + 4 >= 24 ? icsT(addDays(d.day, 1), d.h + 4 - 24) : icsT(d.day, d.h + 4);
-      ev.push(["BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${stamp}`, `DTSTART:${icsT(d.day, d.h)}`, `DTEND:${end}`, `SUMMARY:${icsText("שמירה " + d.pos)}`,
-        `DESCRIPTION:${icsText(`${cur.title} · ${who}`)}`, "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT1H", `DESCRIPTION:${icsText("שמירה " + d.pos + " בעוד שעה")}`, "END:VALARM", "END:VEVENT"]); }
-    else { const last = d.d2 && d.d2 !== d.date ? d.d2 : d.date;
-      ev.push(["BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${icsDate(d.date)}`, `DTEND;VALUE=DATE:${icsDate(addDays(last, 1))}`,
-        `SUMMARY:${icsText(last !== d.date ? "תורנות מטבח (שישי–שבת)" : "תורנות מטבח")}`, `DESCRIPTION:${icsText(`${cur.title} · ${who}`)}`, "TRANSP:TRANSPARENT",
-        "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT3H", `DESCRIPTION:${icsText("מחר תורנות מטבח")}`, "END:VALARM", "END:VEVENT"]); }
+// "הוסף ליומן שלי" (5.2, 22.11): a subscribed calendar named "תורנויות" for each soldier, built by Supabase only from published
+// tables (rpc cal), so it updates by itself. The system never touches the soldier's own calendar. "הפסק להעביר ליומן" only from
+// the device that added it: the device keeps a secret, Supabase keeps only its hash.
+const devId = () => { let d = localStorage.getItem("duty-dev"); if (!d) { d = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("duty-dev", d); } return d; };
+const calKeys = () => { try { return JSON.parse(localStorage.getItem("duty-cal") || "{}"); } catch { return {}; } };
+const setCalKey = (n, k) => { const o = calKeys(); if (k) o[n] = k; else delete o[n]; localStorage.setItem("duty-cal", JSON.stringify(o)); };
+const calUrl = k => `${SUPABASE_URL}/rest/v1/rpc/cal?k=${k}&apikey=${SUPABASE_KEY}`;
+const BTN = 'style="font:inherit;font-weight:700;border-radius:8px;padding:9px 14px;min-height:42px;cursor:pointer;border:1px solid var(--line);background:var(--soft);color:var(--fg);text-decoration:none;text-align:center"';
+const BTN1 = 'style="font:inherit;font-weight:700;border-radius:8px;padding:9px 14px;min-height:42px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff;text-decoration:none;text-align:center"';
+function calOpen() { $("calWin").hidden = false; calDraw(); }
+function calDraw(msg = "") {
+  const k = calKeys()[who], H = $("calHost");
+  if (!k) {
+    H.innerHTML = `<p>המערכת תיצור יומן בשם <b>"תורנויות"</b> עם כל התורנויות של ${esc(who)} מהטבלאות שפורסמו. כשהטבלה משתנה, היומן מתעדכן לבד.</p>
+      <p class="hint">המערכת לא מקבלת גישה ליומן הפרטי. היא רק מפרסמת יומן נפרד, שמוסיפים אותו ליומן בטלפון.</p>
+      ${msg}<button type="button" id="calAdd" ${BTN1}>📅 הוסף ליומן שלי</button>
+      <p class="hint">היומן כבר נוסף ממכשיר אחר? אפשר להפסיק את ההעברה רק מהמכשיר שבו הוסיפו אותו.</p>`;
+    $("calAdd").onclick = async () => { $("calAdd").disabled = true;
+      const { data, error } = await sb.rpc("cal_subscribe", { p_name: who, p_device: devId() });
+      if (error || !data) { calDraw('<div class="msg bad" style="color:var(--neg)">לא הצלחנו ליצור את היומן. אפשר לנסות שוב בעוד רגע.</div>'); return; }
+      setCalKey(who, data); calDraw(); };
+    return;
   }
-  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//toranuyot-pluga//duty roster//HE", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${icsText("תורנויות")}`, ...ev.flat(), "END:VCALENDAR"].map(fold).join("\r\n") + "\r\n";
+  const u = calUrl(k), w = u.replace(/^https:/, "webcal:");
+  H.innerHTML = `<p><b>היומן "תורנויות" של ${esc(who)} מוכן.</b> איפה להוסיף אותו?</p>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <a ${BTN1} href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(w)}" target="_blank" rel="noopener">Google Calendar (גוגל / אנדרואיד)</a>
+      <a ${BTN} href="${esc(w)}">יומן האייפון</a>
+      <button type="button" id="calCopy" ${BTN}>העתק קישור</button></div>
+    <p class="hint" id="calCopied"></p>
+    <p class="hint">⚠ גוגל מעדכן יומן כזה רק פעם בכמה שעות. בשינוי של הרגע האחרון, הקישור לטבלה הוא הקובע.</p>
+    <details><summary style="cursor:pointer;font-weight:700">איך מגדירים תזכורת</summary>
+      <p class="hint">המערכת לא יכולה לקבוע תזכורת ביומן כזה, כל אחד מגדיר לעצמו:</p>
+      <p class="hint"><b>גוגל:</b> במחשב, ב-calendar.google.com: הגדרות ← "תורנויות" (ברשימה בצד) ← התראות על אירועים ← הוסף התראה.</p>
+      <p class="hint"><b>אייפון:</b> הגדרות ← יומן ← זמני התראה ברירת מחדל ← אירועים. וגם: הגדרות ← יומן ← חשבונות ← יומנים במנוי ← "תורנויות" ← לכבות "הסר התראות".</p></details>
+    ${msg}<button type="button" id="calStop" ${BTN.replace("color:var(--fg)", "color:var(--neg)")}>הפסק להעביר ליומן</button>`;
+  $("calCopy").onclick = async () => { try { await navigator.clipboard.writeText(u); $("calCopied").textContent = "הקישור הועתק. מדביקים אותו ביומן תחת \"הוספה מכתובת URL\"."; } catch { prompt("העתק את הקישור:", u); } };
+  $("calStop").onclick = async () => {
+    if (!confirm(`להפסיק להעביר את התורנויות של ${who} ליומן?\nהתורנויות ייעלמו מהיומן בעדכון הבא שלו, ותורנויות חדשות לא יגיעו. אפשר לחזור בכל רגע.`)) return;
+    const { data, error } = await sb.rpc("cal_stop", { p_key: k, p_device: devId() });
+    if (error) { calDraw('<div style="color:var(--neg)">לא הצלחנו להפסיק. אפשר לנסות שוב בעוד רגע.</div>'); return; }
+    setCalKey(who, null);
+    calDraw(`<div class="card" style="background:var(--soft)"><b>${data ? "ההעברה הופסקה." : "ההעברה כבר הופסקה קודם."}</b>
+      <span class="hint">היומן הריק "תורנויות" נשאר ברשימת היומנים עד שמסירים אותו:</span>
+      <span class="hint"><b>גוגל:</b> במחשב, ליד "תורנויות" ברשימה בצד ← ⋮ ← הגדרות ← "ביטול הרשמה".</span>
+      <span class="hint"><b>אייפון:</b> הגדרות ← יומן ← חשבונות ← יומנים במנוי ← "תורנויות" ← מחק חשבון.</span></div>`);
+  };
 }
-function addToCalendar(L) {
-  const blob = new Blob([calendar(L)], { type: "text/calendar;charset=utf-8" }), a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = `תורנויות ${who}.ics`; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-}
+$("calClose").onclick = () => $("calWin").hidden = true;
+$("calWin").onclick = e => { if (e.target === $("calWin")) $("calWin").hidden = true; };
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("calWin").hidden = true; });
 function goTo(key) {
   const [k] = key.split("|"); view = k === "k" ? "k" : "g"; drawView();
   const td = document.querySelector(`[data-key="${CSS.escape(key)}"]`);
