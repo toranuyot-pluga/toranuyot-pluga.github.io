@@ -799,7 +799,12 @@ $("runBtn").onclick = async () => {
   await flush(); if (!cur.layout.pot || !cur.layout.pot.ok) { $("runMsg").innerHTML = '<span class="msg bad">צריך לאשר את הפוטנציאל.</span>'; return; }
   const quick = document.querySelector('input[name="depth"]:checked').value === "quick";
   $("runBtn").disabled = true; $("runMsg").textContent = "שולח…";
-  const { error } = await sb.from("runs").insert({ board_id: cur.id, params: Object.assign(quick ? { steps: 2e6, seeds: 1 } : { steps: 9e6, seeds: 5 }, { pot: { g: cur.layout.pot.g, k: cur.layout.pot.k }, settings: await getSettings() }) });
+  // the end of the previous published table (2.12): its last 8 days go with the run, so rest, kitchen spacing and a heavy weekend carry over
+  const from8 = new Date(Date.parse(cur.start_date + "T00:00:00Z") - 8 * 864e5).toISOString().slice(0, 10);
+  const { data: PV } = await sb.from("published_latest").select("assign").neq("board_id", cur.id).lt("start_date", cur.start_date).gte("end_date", from8);
+  const prev = (PV || []).flatMap(p => p.assign || []).filter(a => a.who && !a.cancelled && (a.k === "g" ? a.date >= from8 && a.date < cur.start_date : (a.d2 || a.d1) >= from8 && a.d1 < cur.start_date))
+    .map(a => a.k === "g" ? { who: a.who, k: "g", date: a.date, h: +a.h } : { who: a.who, k: "k", d1: a.d1, d2: a.d2 || a.d1 });
+  const { error } = await sb.from("runs").insert({ board_id: cur.id, params: Object.assign(quick ? { steps: 2e6, seeds: 1 } : { steps: 9e6, seeds: 5 }, { pot: { g: cur.layout.pot.g, k: cur.layout.pot.k }, settings: await getSettings(), prev }) });
   $("runMsg").innerHTML = error ? `<span class="msg bad">לא נשלח: ${esc(error.message)}</span>` : "נשלח. הסטטוס מתעדכן לבד.";
   shown = null; drawRuns();
 };
