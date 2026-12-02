@@ -80,6 +80,7 @@ bdi{unicode-bidi:isolate}
     <p class="hint">קובץ אחד עם כל מה שחשוב: הטבלאות שפורסמו (שמירות ומטבחים), טבלת הצדק עם החובות וההערות, יומן השינויים בצדק, החיילים, האילוצים והעריכות אחרי פרסום. הקובץ נבנה כאן בדפדפן ויורד למכשיר. כדאי להוריד פעם בחודש, למשל בסגירת לוח.</p>
     <p class="hint">⚠ בקובץ יש הערות שמיועדות לעורכים בלבד. לא לשלוח אותו לחיילים.</p>
     <div class="row"><button id="bkBtn">הורד גיבוי לאקסל</button><span id="bkMsg"></span></div>
+    <p class="hint" id="autoBk"></p>
   </div>
 </div>
 <script type="module">
@@ -106,6 +107,14 @@ const nextFrom = (anchor, period, from) => { const k = Math.round((dt(from) - dt
 const NAMES = { "1/3": "1/3 · סוגר שבת אחת מתוך שלוש", "11/3": "11/3 · סוגר שבת אחת מתוך שתיים" };
 
 const me = await requireEditor(); if (!me) throw 0;
+// הגיבוי האוטומטי הלילי (012): מתי הצליח לאחרונה
+sb.rpc("last_backup").then(({ data, error }) => {
+  if (error) return;
+  const el = $("autoBk"), h = data ? (Date.now() - Date.parse(data)) / 36e5 : Infinity;
+  const when = data ? new Date(data).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  el.innerHTML = h <= 36 ? `✅ חוץ מזה, המערכת מגבה את כל הנתונים לבד בכל לילה. הגיבוי האחרון: ${when}.`
+    : `⚠ <b>הגיבוי האוטומטי הלילי לא רץ ${data ? "מאז " + when : "אף פעם"}.</b> כדאי להוריד גיבוי לאקסל ולבדוק ב-GitHub שמפתח github_token עדיין בתוקף.`;
+});
 let S = await getSettings();
 const { data: sol } = await sb.from("soldiers").select("data");
 const SOL = (sol || []).map(r => r.data);
