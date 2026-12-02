@@ -131,7 +131,8 @@ function draw() {
     list.forEach(x => {
       const f = F[x.id] || {}; sg += f.bal_g || 0; sk += f.bal_k || 0;
       const owes = open.filter(e => e.soldier_id === x.id), owed = open.filter(e => e.other_id === x.id);
-      const dl = owes.map(e => `${ow(x.id)} ${e.amount} ${TYPE[e.type]} ל${esc(name(e.other_id) || e.other_who)}`).concat(owed.map(e => `מגיע ${fem(x.id) ? "לה" : "לו"} ${e.amount} ${TYPE[e.type]} מ${esc(name(e.soldier_id) || e.who)}`));
+      const qty = e => e.amount === 1 ? (e.type === "k" ? "מטבח אחד" : "שמירה אחת") : `${e.amount} ${TYPE[e.type]}`;
+      const dl = owes.map(e => `${ow(x.id)} ${qty(e)} ל${esc(name(e.other_id) || e.other_who)}`).concat(owed.map(e => `מגיע ${fem(x.id) ? "לה" : "לו"} ${qty(e)} מ${esc(name(e.soldier_id) || e.who)}`));
       const big = Math.abs(f.bal_g || 0) >= 4 || Math.abs(f.bal_k || 0) >= 4;
       if (big && !f.big_ok) bigs.push(x.n);
       h += `<tr class="srow" tabindex="0" data-id="${x.id}"><td class="name" style="background:var(${col(x.d)})">${esc(x.n)}${f.note ? " 📝" : ""}${big ? (f.big_ok ? ' <span class="tag" style="background:#e0f2e3;color:#14532d">4+ אושר</span>' : ' <span class="tag" style="background:#fde3e3;color:#9c1c1c">⚠ 4+ לאישור</span>') : ""}</td>
@@ -401,8 +402,8 @@ function editDlg(pre = {}) {
   const drawSh = () => { const o = shOwner(); $("shBox").hidden = !o; if (!o) return;
     const taken = {}; EV.filter(e => (e.kind === "debt" || (e.kind === "edit" && ["debt", "settle", "conv"].includes((e.data || {}).k)))).forEach(e => ((e.data || {}).sh || []).forEach(h => taken[h] = name(e.other_id) || e.other_who));
     const L = [...new Set(dutiesOf(o.n, o.t))];
-    $("shTitle").textContent = o.k === "settle" ? `${o.t === "k" ? "איזה מטבח" : "איזו שמירה"} של ${o.n} בוצע/ה כהחזר?` : o.k === "conv" ? `באילו שמירות של ${o.n} בוצעה ההמרה?` : `${o.t === "k" ? "איזה מטבח" : "איזו שמירה"} של ${o.n} הוחלף/ה?`;
-    $("shList").innerHTML = L.map(h => `<label class="chk"><input type="checkbox" value="${esc(h)}"${SEL.has(h) ? " checked" : ""}>${esc(dutyTxt(h))}${taken[h] ? ` <span class="hint">(כבר הוחלף/ה עם ${esc(taken[h])})</span>` : ""}</label>`).join("") || '<span class="hint">אין תורנויות בטבלאות שפורסמו. אפשר להקליד.</span>';
+    $("shTitle").textContent = o.k === "settle" ? `${o.t === "k" ? `איזה מטבח של ${o.n} בוצע` : `איזו שמירה של ${o.n} בוצעה`} כהחזר?` : o.k === "conv" ? `באילו שמירות של ${o.n} בוצעה ההמרה?` : `${o.t === "k" ? `איזה מטבח של ${o.n} הוחלף` : `איזו שמירה של ${o.n} הוחלפה`}?`;
+    $("shList").innerHTML = L.map(h => `<label class="chk"><input type="checkbox" value="${esc(h)}"${SEL.has(h) ? " checked" : ""}>${esc(dutyTxt(h))}${taken[h] ? ` <span class="hint">(כבר ${h[0] === "k" ? "הוחלף" : "הוחלפה"} עם ${esc(taken[h])})</span>` : ""}</label>`).join("") || '<span class="hint">אין תורנויות בטבלאות שפורסמו. אפשר להקליד.</span>';
     $("shList").querySelectorAll("input").forEach(b => b.onchange = () => { b.checked ? SEL.add(b.value) : SEL.delete(b.value);
       const first = [...SEL][0], d = first ? dm(first.split("|")[1]) : ""; if (!$("eDate").value.trim() || $("eDate").value === autoD) $("eDate").value = autoD = d;
       if (o.k !== "conv" && (!$("eN").value.trim() || $("eN").value === autoN)) $("eN").value = autoN = SEL.size ? String(SEL.size) : ""; }); };
@@ -481,12 +482,14 @@ function doubles(e) {
   for (const h of e.sh || []) {
     for (const x of EV) { const D = x.data || {}; if (!(D.sh || []).includes(h)) continue;
       const xa = x.kind === "edit" && D.k === "settle" ? x.other_id : x.soldier_id, xb = x.kind === "edit" && D.k === "settle" ? x.soldier_id : x.other_id;
-      if (xa === a && xb === b) out.push({ t: "dup", txt: `${dutyTxt(h)} כבר נרשם/ה עם החוב (${hm(x.at)}).` });
-      else out.push({ t: "other", txt: `${dutyTxt(h)} כבר הוחלף/ה עם ${name(xb) || x.other_who}.` }); }
+      const v = h[0] === "k" ? ["נרשם", "הוחלף", "נספר"] : ["נרשמה", "הוחלפה", "נספרה"];
+      if (xa === a && xb === b) out.push({ t: "dup", txt: `${dutyTxt(h)} כבר ${v[0]} עם החוב.` });
+      else out.push({ t: "other", txt: `${dutyTxt(h)} כבר ${v[1]} עם ${name(xb) || x.other_who}.` }); }
     const slot = PUBS.flatMap(p => p.assign).find(s => dkey(s) === h);
-    if (slot && slot.who === name(b) && e.k === "debt") out.push({ t: "asg", txt: `${dutyTxt(h)} כבר בטבלה שפורסמה על שם ${name(b)}, ולכן כבר נספר/ה במספרים בסגירת הלוח.` });
+    if (slot && slot.who === name(b) && e.k === "debt") out.push({ t: "asg", txt: `${dutyTxt(h)} כבר בטבלה שפורסמה על שם ${name(b)}, ולכן כבר ${h[0] === "k" ? "נספר" : "נספרה"} במספרים בסגירת הלוח.` });
   }
-  return out;
+  // the debt and the change that opened it point to the same duty: one line each
+  return out.filter((x, i) => out.findIndex(y => y.txt === x.txt) === i);
 }
 function review(e) {
   const P = plan(e); if (P.err) { $("eMsg").innerHTML = `<div class="msg bad">${esc(P.err)}</div>`; return; }
