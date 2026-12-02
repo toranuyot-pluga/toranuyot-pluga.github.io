@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<script src="./js/display.js?v=20261201h"></script>
+<script src="./js/display.js?v=20261201i"></script>
 <title>טבלת צדק – טבלת תורנויות</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
 <style>
@@ -40,6 +40,7 @@ th,td{border:1px solid var(--line);padding:5px 4px;text-align:center;vertical-al
 thead th{background:var(--head);color:#fff;font-weight:600;font-size:12px}
 td.name{text-align:right;font-weight:700;padding-inline-start:8px}
 tr.dept td{font-family:var(--f-display);font-weight:700;text-align:right;font-size:12.5px;padding:3px 8px}
+.shl{display:flex;flex-direction:column;gap:2px;max-height:200px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px;margin:4px 0}
 tr.srow{cursor:pointer} tr.srow:hover td{outline:1px solid var(--accent);outline-offset:-1px}
 col.n{width:26%}
 .sc{display:inline-block;min-width:2.4em;border-radius:6px;padding:1px 6px;font-weight:800}
@@ -62,7 +63,7 @@ bdi{unicode-bidi:isolate}
 <div class="wrap" id="app" hidden>
   <div class="top">
     <div><a href="./" class="back">→ ראשי</a><h1>טבלת צדק</h1><span class="lock">גלוי לעורכים בלבד</span> <span id="sync" class="sync" role="status"></span></div>
-    <div class="row"><button id="swapBtn">רישום החלפה / חוב</button></div>
+    <div class="row"><button id="swapBtn">✎ עריכה</button></div>
   </div>
   <p class="hint">ציון = מה שבוצע פחות הפוטנציאל, כולל היתרה מהטבלאות הקודמות, לכל סוג בנפרד (2.5). המנוע לוקח את הציונים בחשבון בשיבוץ הבא. לחיצה על חייל פותחת עריכה.</p>
   <div class="legend">
@@ -73,18 +74,22 @@ bdi{unicode-bidi:isolate}
   </div>
   <div id="bigBox"></div>
   <div id="alertBox"></div>
+  <input id="q" placeholder="חיפוש שם" autocomplete="off" style="max-width:260px">
   <table aria-label="טבלת צדק">
-    <colgroup><col class="n"><col><col><col><col></colgroup>
-    <thead><tr><th>חייל</th><th>שמירות</th><th>מטבחים</th><th>מחפה בוטל</th><th>חובות פתוחים</th></tr></thead>
+    <colgroup><col class="n"><col><col><col><col><col></colgroup>
+    <thead><tr><th>חייל</th><th>שמירות</th><th>מטבחים</th><th>בטבלה הנוכחית</th><th>מחפה בוטל</th><th>חובות פתוחים</th></tr></thead>
     <tbody id="tb"></tbody>
   </table>
   <div class="card"><h2>חובות פתוחים (החלפות בהוראת הרס"פ)</h2><div id="debts"></div></div>
+  <div class="card"><h2>החלפות החודש</h2><div id="swaps"></div></div>
+  <div class="card"><h2>מה נערך ידנית</h2><p class="hint">כל שינוי שהוזן ב"✎ עריכה". "מחק" מחזיר את המספרים למה שהיו בלעדיו, ו"ערוך" פותח אותו שוב.</p><ul class="log" id="manual"></ul></div>
   <div class="card"><h2>מה השתנה</h2><ul class="log" id="log"></ul></div>
 </div>
 <div id="host"></div>
 
 <script type="module">
-import { sb, requireEditor } from "./js/sb.js?v=20261201h";
+import { sb, requireEditor } from "./js/sb.js?v=20261201i";
+import { eventLine, dutyTxt } from "./js/fairsnap.js?v=20261201i";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const status = (cls, t) => { $("sync").className = "sync " + cls; $("sync").textContent = t; };
@@ -94,6 +99,8 @@ const TYPE = { g: "שמירות", k: "מטבחים" };
 const fem = id => (SOL.find(x => x.id === id) || {}).g === "f", ow = id => fem(id) ? "חייבת" : "חייב";   // gender-aware wording (19.11)
 const num = v => v < 0 ? `<bdi dir="ltr">−${-v}</bdi>` : v > 0 ? `+${v}` : "0";
 const sc = v => `<span class="sc ${v < 0 ? "neg" : v > 0 ? "pos" : "zero"}">${num(v)}</span>`;
+const ONE = { g: "שמירה", k: "מטבח" }, hm = s => when(s), dm = s => { const [, m, d] = String(s).slice(0, 10).split("-"); return `${+d}.${+m}`; };
+const byName = n => SOL.find(x => x.n === n);
 const when = s => new Date(s).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 
 const me = await requireEditor(); if (!me) throw 0;
@@ -102,7 +109,7 @@ async function load() {
   const [s, f, e] = await Promise.all([
     sb.from("soldiers").select("id,data"),
     sb.from("fairness").select("*"),
-    sb.from("fairness_events").select("*").order("at", { ascending: false }).limit(200)]);
+    sb.from("fairness_events").select("*").order("at", { ascending: false }).limit(500)]);
   const err = s.error || f.error || e.error; if (err) { $("boot").textContent = "שגיאה בטעינה: " + err.message; throw err; }
   SOL = s.data.map(r => ({ id: r.id, ...r.data }));
   F = Object.fromEntries(f.data.map(r => [r.soldier_id, r]));
@@ -119,8 +126,8 @@ function draw() {
   const deptNames = [...new Set(DEPTS.map(d => d[0]).concat(L.map(x => x.d)))];
   let h = "", sg = 0, sk = 0; const bigs = [];
   deptNames.forEach(d => {
-    const list = L.filter(x => x.d === d); if (!list.length) return;
-    h += `<tr class="dept"><td colspan="5" style="background:var(${col(d)})">${esc(d)}</td></tr>`;
+    const q = ($("q").value || "").trim(), list = L.filter(x => x.d === d && (!q || x.n.includes(q))); if (!list.length) return;
+    h += `<tr class="dept"><td colspan="6" style="background:var(${col(d)})">${esc(d)}</td></tr>`;
     list.forEach(x => {
       const f = F[x.id] || {}; sg += f.bal_g || 0; sk += f.bal_k || 0;
       const owes = open.filter(e => e.soldier_id === x.id), owed = open.filter(e => e.other_id === x.id);
@@ -130,23 +137,25 @@ function draw() {
       h += `<tr class="srow" tabindex="0" data-id="${x.id}"><td class="name" style="background:var(${col(x.d)})">${esc(x.n)}${f.note ? " 📝" : ""}${big ? (f.big_ok ? ' <span class="tag" style="background:#e0f2e3;color:#14532d">4+ אושר</span>' : ' <span class="tag" style="background:#fde3e3;color:#9c1c1c">⚠ 4+ לאישור</span>') : ""}</td>
         <td>${sc(f.bal_g || 0)}${f.under_g ? ' <span class="tag">חסר</span>' : ""}</td>
         <td>${x.exK ? '<span class="hint">פטור</span>' : sc(f.bal_k || 0)}${f.under_k ? ' <span class="tag">חסר</span>' : ""}${f.extra_k ? ' <span class="tag">מטבח נוסף</span>' : ""}</td>
+        <td style="font-size:.82rem">${(() => { const dn = doneOf(x); if (!dn) return ""; return `${dn.g}${dn.pg != null ? `/${dn.pg}` : ""} ש${x.exK ? "" : ` · ${dn.k}${dn.pk ? `/${dn.pk[1]}` : ""} מ`}`; })()}</td>
         <td>${f.cancelled_mh || ""}</td><td style="font-size:.82rem">${dl.join("<br>") || ""}</td></tr>`;
     });
   });
   // zero-sum check (2.1): the sum can differ from 0 only with an explanation (2.5, a soldier who left)
-  h += `<tr class="sum"><td class="name">סכום</td><td>${num(sg)}</td><td>${num(sk)}</td><td colspan="2" style="font-weight:400;font-size:.82rem">${sg || sk ? "הסכום לא 0. זה תקין רק אם יש הסבר, למשל חייל שעזב עם חוב (2.5)." : "סכום אפס ✓"}</td></tr>`;
+  h += `<tr class="sum"><td class="name">סכום</td><td>${num(sg)}</td><td>${num(sk)}</td><td colspan="3" style="font-weight:400;font-size:.82rem">${sg || sk ? "הסכום לא 0. זה תקין רק אם יש הסבר, למשל חייל שעזב עם חוב (2.5)." : "סכום אפס ✓"}</td></tr>`;
   // explained difference (2.5): debts closed because a soldier left; the surplus stays with whoever covered
   const left = EV.filter(e => (e.kind === "left_debt" && e.data && e.data.keep) || (e.kind === "convert" && e.data && e.data.nums));
-  if (left.length && (sg || sk)) h += `<tr><td colspan="5" style="font-size:.82rem;text-align:right">הסבר לסכום: ${left.map(e => e.kind === "convert" ? `<bdi dir="ltr">−${e.data.guards}</bdi> שמירות אצל ${esc(name(e.soldier_id) || e.who)}: המרה 3:1 (יתאזן כשהשמירות יבוצעו)` : `${e.data.keep > 0 ? "+" : "−"}${e.amount} ${TYPE[e.type]} אצל ${esc(name(e.data.keepId) || e.data.keepWho)}, כי ${esc(e.data.leftWho)} עזב עם חוב`).join(" · ")}</td></tr>`;
+  if (left.length && (sg || sk)) h += `<tr><td colspan="6" style="font-size:.82rem;text-align:right">הסבר לסכום: ${left.map(e => e.kind === "convert" ? `<bdi dir="ltr">−${e.data.guards}</bdi> שמירות אצל ${esc(name(e.soldier_id) || e.who)}: המרה 3:1 (יתאזן כשהשמירות יבוצעו)` : `${e.data.keep > 0 ? "+" : "−"}${e.amount} ${TYPE[e.type]} אצל ${esc(name(e.data.keepId) || e.data.keepWho)}, כי ${esc(e.data.leftWho)} עזב עם חוב`).join(" · ")}</td></tr>`;
   $("tb").innerHTML = h;
   drawAlerts(open);
   $("bigBox").innerHTML = bigs.length ? `<div class="msg bad">⚠ יתרה של 4 ומעלה דורשת אישור רס"פ (2.4): ${bigs.map(esc).join(", ")}. לאישור: לוחצים על החייל ומסמנים "הרס"פ אישר".</div>` : "";
-  $("tb").querySelectorAll("tr.srow").forEach(r => { const o = () => edit(r.dataset.id); r.onclick = o; r.onkeydown = e => { if (e.key === "Enter") o(); }; });
+  drawManual(); drawSwaps();
+  $("tb").querySelectorAll("tr.srow").forEach(r => { const o = () => explain(r.dataset.id); r.onclick = o; r.onkeydown = e => { if (e.key === "Enter") o(); }; });
   $("debts").innerHTML = open.length ? open.map(e => `<div class="row" style="justify-content:space-between;border-top:1px solid var(--soft);padding-top:6px">
       <span><b>${esc(name(e.soldier_id) || e.who)}</b> ${ow(e.soldier_id)} ${e.amount} ${TYPE[e.type]} ל<b>${esc(name(e.other_id) || e.other_who)}</b> · ${when(e.at)}${e.note ? ` · ${esc(e.note)}` : ""}</span>
       <button class="ghost" data-close="${e.id}">החוב הוחזר / סגור</button></div>`).join("") : '<p class="hint">אין חובות פתוחים.</p>';
   $("debts").querySelectorAll("[data-close]").forEach(b => b.onclick = () => closeDebt(b.dataset.close));
-  const KIND = { debt: "החלפה / חוב", manual: "תיקון ידני", close: "סגירת לוח", debt_closed: "חוב נסגר", convert: "המרה 3:1", left_debt: "חייל עזב עם חוב" };
+  const KIND = { edit: "עריכה", debt: "החלפה / חוב", manual: "תיקון ידני", close: "סגירת לוח", debt_closed: "חוב נסגר", convert: "המרה 3:1", left_debt: "חייל עזב עם חוב" };
   $("log").innerHTML = EV.slice(0, 40).map(e => `<li><b>${KIND[e.kind] || e.kind}</b> · ${when(e.at)} · ${esc(e.by || "")}<br>${esc(describe(e))}${e.note ? ` · הערה: ${esc(e.note)}` : ""}</li>`).join("") || '<li class="hint">עוד אין שינויים.</li>';
 }
 function describe(e) {
@@ -154,6 +163,7 @@ function describe(e) {
   if (e.kind === "manual" && e.data) return `${name(e.soldier_id) || e.who}: ` + Object.entries(e.data).map(([k, v]) => `${LBL[k] || k} ${fmt(v[0])} ← ${fmt(v[1])}`).join(", ");
   if (e.kind === "close" && e.data) return `${e.data.title || ""}: עודכנו ${Object.keys(e.data.changes || {}).length} חיילים`;
   if (e.kind === "debt_closed" || e.kind === "convert" || e.kind === "left_debt") return e.closed_note || "";
+  if (e.kind === "edit") return (e.data || {}).line || "";
   return "";
 }
 const LBL = { big_ok: "אישור 4+", bal_g: "שמירות", bal_k: "מטבחים", under_g: "חסר בשמירות", under_k: "חסר במטבחים", cancelled_mh: "מחפה בוטל", extra_k: "מטבח נוסף", note: "הערה" };
@@ -341,7 +351,230 @@ function leftDebt(id, side) {
   };
 }
 
-await load();
+// ---- "✎ עריכה" of the fairness table (5.3, 23–24.11): a change of a chosen kind, required fields, the duty that was replaced,
+// an automatic double-count check, "before → after" and approval. Every change is listed in "מה נערך ידנית" and can be deleted.
+const KINDS = [["debt", "חוב אישי חדש", "who to type n num sh"], ["settle", "החזר חוב", "who to type n sh"], ["cancel", "ביטול חוב", "who to type n zero"], ["conv", "המרת חוב מטבח ל-3 שמירות", "who to n sh"],
+  ["gen", "חוסר או עודף כללי", "who type n"], ["set", "קביעת יתרה", "who type n"], ["mc", "מחפה שבוטל", "who n"], ["under", "לא הגיע לפוטנציאל", "who type"], ["ununder", "הסרת הסימון \"חסר\"", "who type"],
+  ["done", "תיקון ביצוע בפועל", "who type n m"], ["pot", "תיקון פוטנציאל אישי", "who type n m"], ["ops", "סימון: החליף בהיעדרות מבצעית", "who"], ["unops", "הסרת סימון היעדרות מבצעית", "who"], ["note", "הערה בלבד", "who"]];
+const kindOf = t => { t = (t || "").trim(); return KINDS.find(k => k[1] === t) || (t.length > 2 && KINDS.filter(k => k[1].includes(t)).length === 1 ? KINDS.find(k => k[1].includes(t)) : null); };
+let PUBS = [], POT = {};
+async function loadPubs() {
+  const [p, b] = await Promise.all([sb.from("published_latest").select("board_id,title,start_date,end_date,assign").order("start_date"), sb.from("boards").select("id,layout")]);
+  PUBS = p.data || []; POT = Object.fromEntries((b.data || []).map(x => [x.id, (x.layout || {}).pot]));
+}
+const curPub = () => { const t = new Date().toISOString().slice(0, 10); return PUBS.find(p => p.start_date <= t && t <= p.end_date) || PUBS[PUBS.length - 1]; };
+const dkey = a => a.k === "g" ? `g|${a.date}|${a.pos}|${a.h}` : `k|${a.d1}`;
+// a soldier's duties of a kind in the published tables (newest first), for "which duty was replaced"
+const dutiesOf = (n, t) => PUBS.slice().reverse().flatMap(p => p.assign.filter(a => a.who === n && a.k === t)).map(dkey);
+// "ביצע X מתוך הפוטנציאל": duties in the current table against the approved potential (5.3, 18.11)
+function doneOf(x) { const p = curPub(); if (!p) return null; const pot = POT[p.board_id] || {}, n = t => p.assign.filter(a => a.who === x.n && a.k === t).length;
+  return { g: n("g"), k: n("k"), pg: pot.g, pk: pot.k }; }
+
+function editDlg(pre = {}) {
+  const names = active().map(x => `<option value="${esc(x.n)}">`).join("");
+  sheet(`<div class="row" style="justify-content:space-between"><h2>✎ עריכה של טבלת הצדק</h2><button class="link" id="x">סגור</button></div>
+    <p class="hint">כל השדות חובה חוץ מההערה (23.11). לפני האישור מוצג מה ישתנה אצל כל חייל.</p>
+    <datalist id="eNames">${names}</datalist><datalist id="eKinds">${KINDS.map(k => `<option value="${esc(k[1])}">`).join("")}</datalist><datalist id="eTypes"><option value="שמירות"><option value="מטבחים"></datalist>
+    <label>מה לעדכן (בחירה או הקלדה)<input id="eKind" list="eKinds" autocomplete="off" value="${esc(pre.kind || "חוב אישי חדש")}"></label>
+    <div id="eQuick" class="row"></div>
+    <div class="grid">
+      <label id="lWho">חייל<input id="eWho" list="eNames" autocomplete="off" value="${esc(pre.who || "")}"></label>
+      <label id="lTo">למי<input id="eTo" list="eNames" autocomplete="off" value="${esc(pre.to || "")}"></label>
+      <label id="lType">סוג<input id="eType" list="eTypes" autocomplete="off" value="${esc(pre.type || "שמירות")}"></label>
+      <label id="lN">כמות<input id="eN" inputmode="numeric" value="${esc(pre.n ?? "")}"></label>
+      <label id="lM">כמה נספרו<input id="eM" inputmode="numeric" value="${esc(pre.m ?? "")}"></label>
+    </div>
+    <div id="shBox" hidden><b id="shTitle"></b><div id="shList" class="shl"></div>
+      <label>לא ברשימה? אפשר להקליד (בין כמה תורנויות שמים ;)<input id="eSh" placeholder="למשל ש.ג 17.11 12; מטבח 20.11"></label></div>
+    <label class="chk" id="lNum"><input type="checkbox" id="eNum" checked>לעדכן גם את המספרים (להוריד אם היתרות שהוזנו כבר כוללות את החוב)</label>
+    <label class="chk" id="lZero"><input type="checkbox" id="eZero">לאפס גם את החוסר של החייב (בלי סימון, החוסר נשאר)</label>
+    <label>תאריך או טבלה<input id="eDate" placeholder="למשל 17.11 או נובמבר" value="${esc(pre.date || "")}"></label>
+    <label>סיבה (גלויה לכולם, לא חובה)<input id="eWhy" placeholder="למשל גימלים, הוראת רס&quot;פ" value="${esc(pre.why || "")}"></label>
+    <label id="lNote">🔒 הערה לעורכים בלבד (לא חובה)<input id="eNote" value="${esc(pre.note || "")}"></label>
+    <div id="eMsg"></div><div class="row"><button id="eGo">המשך לבדיקה</button></div>`);
+  $("x").onclick = () => $("host").innerHTML = "";
+  const SEL = new Set(pre.sh || []); let autoD = "", autoN = "";
+  const shOwner = () => { const k = kindOf($("eKind").value); if (!k || !k[2].includes("sh")) return null;
+    // a debt: the debtor's duty that was replaced; a return: the creditor's duty the debtor did (23.11); a conversion: the debtor's guards
+    const n = k[0] === "settle" ? $("eTo").value.trim() : $("eWho").value.trim(), t = k[0] === "conv" ? "g" : /מטבח/.test($("eType").value) ? "k" : "g";
+    return byName(n) ? { n, t, k: k[0] } : null; };
+  const drawSh = () => { const o = shOwner(); $("shBox").hidden = !o; if (!o) return;
+    const taken = {}; EV.filter(e => (e.kind === "debt" || (e.kind === "edit" && ["debt", "settle", "conv"].includes((e.data || {}).k)))).forEach(e => ((e.data || {}).sh || []).forEach(h => taken[h] = name(e.other_id) || e.other_who));
+    const L = [...new Set(dutiesOf(o.n, o.t))];
+    $("shTitle").textContent = o.k === "settle" ? `${o.t === "k" ? "איזה מטבח" : "איזו שמירה"} של ${o.n} בוצע/ה כהחזר?` : o.k === "conv" ? `באילו שמירות של ${o.n} בוצעה ההמרה?` : `${o.t === "k" ? "איזה מטבח" : "איזו שמירה"} של ${o.n} הוחלף/ה?`;
+    $("shList").innerHTML = L.map(h => `<label class="chk"><input type="checkbox" value="${esc(h)}"${SEL.has(h) ? " checked" : ""}>${esc(dutyTxt(h))}${taken[h] ? ` <span class="hint">(כבר הוחלף/ה עם ${esc(taken[h])})</span>` : ""}</label>`).join("") || '<span class="hint">אין תורנויות בטבלאות שפורסמו. אפשר להקליד.</span>';
+    $("shList").querySelectorAll("input").forEach(b => b.onchange = () => { b.checked ? SEL.add(b.value) : SEL.delete(b.value);
+      const first = [...SEL][0], d = first ? dm(first.split("|")[1]) : ""; if (!$("eDate").value.trim() || $("eDate").value === autoD) $("eDate").value = autoD = d;
+      if (o.k !== "conv" && (!$("eN").value.trim() || $("eN").value === autoN)) $("eN").value = autoN = SEL.size ? String(SEL.size) : ""; }); };
+  const fields = () => { const k = kindOf($("eKind").value), f = k ? k[2].split(" ") : ["who"];
+    [["lWho", "who"], ["lTo", "to"], ["lType", "type"], ["lN", "n"], ["lM", "m"], ["lNum", "num"], ["lZero", "zero"]].forEach(([id, x]) => $(id).hidden = !f.includes(x));
+    $("lWho").firstChild.textContent = f.includes("to") ? "מי חייב" : "חייל"; $("lTo").firstChild.textContent = k && k[0] === "settle" ? "למי נחזיר" : "למי";
+    $("lN").firstChild.textContent = !k ? "כמות" : k[0] === "gen" ? "כמות (מינוס = חוסר)" : k[0] === "done" ? "כמה בוצעו בפועל" : k[0] === "pot" ? "הפוטנציאל הנכון" : k[0] === "set" ? "היתרה, למשל -2" : "כמות";
+    $("lM").firstChild.textContent = k && k[0] === "pot" ? "הפוטנציאל שנספר" : "כמה נספרו";
+    $("lNote").firstChild.textContent = k && k[0] === "note" ? "🔒 הערה (חובה, לעורכים בלבד)" : "🔒 הערה לעורכים בלבד (לא חובה)";
+    const pick = k && ["settle", "cancel", "conv"].includes(k[0]) ? EV.filter(e => e.kind === "debt" && !e.closed_at && (k[0] !== "conv" || e.type === "k")) : [];
+    $("eQuick").innerHTML = pick.length ? '<span class="hint">חובות פתוחים:</span>' + pick.map((e, i) => `<button type="button" class="ghost" data-q="${i}">${esc(name(e.soldier_id) || e.who)} ← ${esc(name(e.other_id) || e.other_who)}: ${e.amount} ${TYPE[e.type]}</button>`).join("")
+      : k && ["settle", "cancel", "conv"].includes(k[0]) ? '<span class="hint">אין חובות פתוחים מתאימים.</span>' : "";
+    $("eQuick").querySelectorAll("[data-q]").forEach(b => b.onclick = () => { const e = pick[+b.dataset.q]; $("eWho").value = name(e.soldier_id) || e.who; $("eTo").value = name(e.other_id) || e.other_who; $("eType").value = TYPE[e.type]; $("eN").value = e.amount; drawSh(); });
+    drawSh(); };
+  ["eKind", "eWho", "eTo", "eType"].forEach(id => $(id).addEventListener("input", () => { if (id === "eKind") fields(); else drawSh(); $("eMsg").innerHTML = ""; }));
+  fields();
+  $("eGo").onclick = () => {
+    const bad = t => { $("eMsg").innerHTML = `<div class="msg bad">${t}</div>`; };
+    const k = kindOf($("eKind").value); if (!k) return bad("בחר מה לעדכן מהרשימה.");
+    const f = k[2].split(" "), e = { k: k[0], kind: k[1], date: $("eDate").value.trim(), why: $("eWhy").value.trim(), note: $("eNote").value.trim() };
+    e.who = $("eWho").value.trim(); if (!byName(e.who)) return bad("השם של החייל לא נמצא ברשימה.");
+    if (f.includes("to")) { e.to = $("eTo").value.trim(); if (!byName(e.to)) return bad(`השם בשדה "${$("lTo").firstChild.textContent}" לא נמצא ברשימה.`); if (e.to === e.who) return bad("חייל לא יכול להיות חייב לעצמו."); }
+    if (f.includes("type")) { const t = $("eType").value; e.type = /שמיר/.test(t) ? "g" : /מטבח/.test(t) ? "k" : ""; if (!e.type) return bad("סוג התורנות צריך להיות שמירות או מטבחים."); }
+    if (e.k === "conv") e.type = "k";
+    const num = (id, lab) => { const raw = $(id).value.trim(), t = raw.replace(/[−–]/g, "-").replace(/\s/g, ""); if (t === "") return { err: `השדה "${lab}" ריק. כתוב בו כמה תורנויות, למשל 1 או 2.` };
+      const v = Number(t); return Number.isInteger(v) ? { v } : { err: `בשדה "${lab}" כתוב "${esc(raw)}". צריך לכתוב בו רק ספרה, בלי חצאים ובלי מילים, למשל 1 או 2.` }; };
+    if (f.includes("n")) { const r = num("eN", $("lN").firstChild.textContent); if (r.err) return bad(r.err); e.n = r.v;
+      if (e.k === "gen" && !e.n) return bad("הכמות לא יכולה להיות 0."); if (["done", "pot"].includes(e.k) && e.n < 0) return bad("הכמות צריכה להיות 0 ומעלה."); if (!["gen", "set", "done", "pot"].includes(e.k) && e.n < 1) return bad("הכמות צריכה להיות 1 ומעלה."); }
+    if (f.includes("m")) { const r = num("eM", $("lM").firstChild.textContent); if (r.err) return bad(r.err); e.m = r.v; }
+    if (f.includes("num")) e.num = $("eNum").checked; if (f.includes("zero")) e.zero = $("eZero").checked;
+    if (f.includes("sh")) { e.sh = [...new Set([...SEL, ...$("eSh").value.split(";").map(x => x.trim()).filter(Boolean).map(typedDuty)])];
+      if (!e.sh.length) return bad(`לא סומנה תורנות. צריך לסמן ברשימה ${e.type === "k" && e.k !== "conv" ? "איזה מטבח" : "איזו שמירה"}, או להקליד. בלי זה אי אפשר לאשר.`);
+      if (e.k !== "conv" && e.sh.length !== e.n) return bad(`הכמות היא ${e.n}, אבל סומנו ${e.sh.length}. המספרים צריכים להיות זהים.`); }
+    if (!e.date) return bad('השדה "תאריך או טבלה" ריק. צריך למלא אותו.');
+    if (e.k === "note" && !e.note) return bad("כתוב את ההערה.");
+    if (byName(e.who).exK && e.type === "k" && !["note", "ops", "unops", "mc"].includes(e.k) && !f.includes("to")) return bad(`ל${e.who} יש פטור ממטבחים, ולכן אין מטבחים לעדכן.`);
+    review(e);
+  };
+}
+// a typed duty, "ש.ג 17.11 12" or "מטבח 20.11", kept as text when it cannot be read
+function typedDuty(t) { const m = t.match(/(ש\.?ג|מחפה|מטבח)\s*(\d{1,2})[./](\d{1,2})(?:\s+(\d{1,2}))?/); if (!m) return "txt|" + t;
+  const y = new Date().getFullYear(), d = `${y}-${String(m[3]).padStart(2, "0")}-${String(m[2]).padStart(2, "0")}`;
+  return /מטבח/.test(m[1]) ? `k|${d}` : `g|${d}|${/מחפה/.test(m[1]) ? "מחפה" : "ש.ג"}|${+(m[4] || 8)}`; }
+// what the change does: per soldier the field deltas, flags, and the debt operation (plain data, so it can be undone)
+function plan(e) {
+  const P = { d: {}, flags: {}, debt: null, err: null }, id = n => byName(n).id, add = (n, f, v) => { const o = P.d[id(n)] ||= {}; o[f] = (o[f] || 0) + v; };
+  const bk = e.type === "k" ? "bal_k" : "bal_g", open = () => EV.find(x => x.kind === "debt" && !x.closed_at && x.soldier_id === id(e.who) && x.other_id === id(e.to) && x.type === e.type && x.amount >= e.n);
+  if (e.k === "debt") { P.debt = { op: "new" }; if (e.num) { add(e.who, bk, -e.n); add(e.to, bk, e.n); } }
+  if (["settle", "cancel", "conv"].includes(e.k)) { const d = open(); if (!d) { P.err = `אין חוב פתוח של ${e.n} ${TYPE[e.type]} מ${e.who} ל${e.to}.`; return P; }
+    P.debt = { op: "take", id: d.id, before: d.amount };
+    if (e.k === "settle") { add(e.who, bk, e.n); add(e.to, bk, -e.n); }
+    if (e.k === "cancel" && e.zero) add(e.who, bk, e.n);
+    if (e.k === "conv") { add(e.who, "bal_k", e.n); add(e.who, "bal_g", -3 * e.n); add(e.to, "bal_k", -e.n); } }
+  if (e.k === "gen") add(e.who, bk, e.n);
+  if (e.k === "set") add(e.who, bk, e.n - ((F[id(e.who)] || {})[bk] || 0));
+  if (e.k === "mc") add(e.who, "cancelled_mh", e.n);
+  if (e.k === "under" || e.k === "ununder") P.flags[id(e.who)] = { [e.type === "k" ? "under_k" : "under_g"]: e.k === "under" };
+  // exempt from kitchens: guards above the base replace kitchens, so the balance is not derived from the difference (24.11)
+  if (e.k === "done" || e.k === "pot") { const df = e.k === "done" ? e.n - e.m : e.m - e.n; if (!(byName(e.who).exK && e.type === "g")) add(e.who, bk, df); else P.note = "היתרה לא משתנה לבד (פטור ממטבחים). אפשר לתקן ב\"קביעת יתרה\"."; }
+  return P;
+}
+function lineOf(e) {
+  const q = `${e.n} ${e.n === 1 ? ONE[e.type] : TYPE[e.type]}`, f = n => byName(n) && byName(n).g === "f";
+  const m = { debt: `${e.who} ${f(e.who) ? "חייבת" : "חייב"} ל${e.to} ${q}`, settle: `${e.who} ${f(e.who) ? "החזירה" : "החזיר"} ל${e.to} ${q}`,
+    cancel: `בוטל חוב של ${q} מ${e.who} ל${e.to}, ${e.zero ? "והחוסר אופס" : "ונשאר חוסר כללי"}`, conv: `הומר: ${3 * e.n} שמירות במקום ${e.n === 1 ? "מטבח" : e.n + " מטבחים"}, מ${e.who} ל${e.to}`,
+    gen: `${e.who}: ${e.n > 0 ? "עודף" : "חוסר"} כללי ${e.n > 0 ? "+" : ""}${e.n} ב${TYPE[e.type]}`, set: `${e.who}: היתרה ב${TYPE[e.type]} נקבעה ל-${e.n}`, mc: `${e.who}: ${e.n} מחפה בוטל`,
+    under: `${e.who}: לא ${f(e.who) ? "הגיעה" : "הגיע"} לפוטנציאל ב${TYPE[e.type]} בגלל מחסור במשבצות`, ununder: `${e.who}: הוסר הסימון "חסר" ב${TYPE[e.type]}`,
+    done: `${e.who}: הביצוע בפועל ב${TYPE[e.type]} תוקן מ-${e.m} ל-${e.n}`, pot: `${e.who}: הפוטנציאל ב${TYPE[e.type]} תוקן מ-${e.m} ל-${e.n}`,
+    ops: `${e.who}: ${f(e.who) ? "החליפה" : "החליף"} בהיעדרות מבצעית (לא ${f(e.who) ? "תועדף" : "יתועדף"} להשלמה עד סוף הטבלה)`, unops: `${e.who}: הוסר סימון ההיעדרות המבצעית`, note: `${e.who}: הערה` };
+  return m[e.k] + (e.num === false ? " (המספרים לא שונו)" : "") + ((e.sh || []).length ? ` · ${e.sh.map(dutyTxt).join(", ")}` : "") + (e.date ? ` · ${e.date}` : "") + (e.why ? ` · ${e.why}` : "");
+}
+// double counting (23.11): the same duty already recorded with its debt, or already in the published table on the replacer
+function doubles(e) {
+  if (!["debt", "settle", "conv"].includes(e.k)) return [];
+  const a = byName(e.k === "settle" ? e.to : e.who).id, b = byName(e.k === "settle" ? e.who : e.to).id, out = [];
+  for (const h of e.sh || []) {
+    for (const x of EV) { const D = x.data || {}; if (!(D.sh || []).includes(h)) continue;
+      const xa = x.kind === "edit" && D.k === "settle" ? x.other_id : x.soldier_id, xb = x.kind === "edit" && D.k === "settle" ? x.soldier_id : x.other_id;
+      if (xa === a && xb === b) out.push({ t: "dup", txt: `${dutyTxt(h)} כבר נרשם/ה עם החוב (${hm(x.at)}).` });
+      else out.push({ t: "other", txt: `${dutyTxt(h)} כבר הוחלף/ה עם ${name(xb) || x.other_who}.` }); }
+    const slot = PUBS.flatMap(p => p.assign).find(s => dkey(s) === h);
+    if (slot && slot.who === name(b) && e.k === "debt") out.push({ t: "asg", txt: `${dutyTxt(h)} כבר בטבלה שפורסמה על שם ${name(b)}, ולכן כבר נספר/ה במספרים בסגירת הלוח.` });
+  }
+  return out;
+}
+function review(e) {
+  const P = plan(e); if (P.err) { $("eMsg").innerHTML = `<div class="msg bad">${esc(P.err)}</div>`; return; }
+  const dbl = doubles(e), sure = dbl.some(x => x.t === "dup" || x.t === "asg");
+  const lines = Object.entries(P.d).map(([id, o]) => { const f = F[id] || {}; return `<b>${esc(name(id))}</b>: ${Object.entries(o).filter(([, v]) => v).map(([k, v]) => `${LBL[k] || k} ${fmt(f[k] || 0)} ← ${fmt((f[k] || 0) + v)}`).join(", ") || "בלי שינוי"}`; })
+    .concat(Object.entries(P.flags).map(([id, o]) => `<b>${esc(name(id))}</b>: ${Object.entries(o).map(([k, v]) => `${LBL[k]} ← ${v ? "כן" : "לא"}`).join(", ")}`));
+  $("eMsg").innerHTML = `<div class="card" style="background:#f8fafc"><b>לאשר את השינוי?</b><span>${esc(lineOf(e))}</span>
+    ${dbl.length ? `<div class="msg ${sure ? "bad" : "warn"}"><b>${sure ? "נמצאה טעות: ספירה כפולה" : "כדאי לבדוק לפני האישור"}</b><ul style="margin:4px 0 0;padding-inline-start:18px">${dbl.map(x => `<li>${esc(x.txt)}</li>`).join("")}</ul></div>` : ""}
+    <ul style="margin:0;padding-inline-start:18px">${lines.length ? lines.map(l => `<li>${l}</li>`).join("") : "<li>המספרים בטבלה לא משתנים.</li>"}${P.debt && P.debt.op === "new" ? `<li>ייפתח חוב: ${esc(e.who)} ← ${esc(e.to)}, ${e.n} ${TYPE[e.type]}</li>` : ""}${P.note ? `<li>${esc(P.note)}</li>` : ""}</ul>
+    <div class="row"><button id="eYes">${sure ? "אשר בכל זאת" : "אשר ועדכן"}</button>${sure ? '<button class="ghost" id="eSkip">אל תרשום, זה כבר קיים</button>' : ""}<button class="ghost" id="eBack">חזרה לעריכה</button></div></div>`;
+  $("eBack").onclick = () => $("eMsg").innerHTML = ""; if ($("eSkip")) $("eSkip").onclick = () => $("host").innerHTML = "";
+  $("eYes").onclick = () => applyEdit(e, P);
+}
+async function applyEdit(e, P) {
+  $("eYes").disabled = true; status("busy", "שומר…");
+  const before = {};
+  for (const [id, o] of Object.entries(P.d)) { const f = F[id] || {}, nv = {}; before[id] = {};
+    for (const [k, v] of Object.entries(o)) { before[id][k] = f[k] || 0; nv[k] = (f[k] || 0) + v; }
+    if (nv.bal_g !== undefined || nv.bal_k !== undefined) nv.big_ok = false;
+    const r = await sb.from("fairness").update(nv).eq("soldier_id", id).select("*").single(); if (r.error) { status("bad", "לא נשמר: " + r.error.message); return; } F[id] = r.data; }
+  for (const [id, o] of Object.entries(P.flags)) { before[id] = { ...(before[id] || {}), ...Object.fromEntries(Object.keys(o).map(k => [k, !!(F[id] || {})[k]])) };
+    const r = await sb.from("fairness").update(o).eq("soldier_id", id).select("*").single(); if (!r.error) F[id] = r.data; }
+  let debtId = null;
+  if (P.debt && P.debt.op === "new") { const r = await sb.from("fairness_events").insert({ kind: "debt", soldier_id: byName(e.who).id, other_id: byName(e.to).id, who: e.who, other_who: e.to, type: e.type, amount: e.n,
+      note: e.why || null, data: { nums: e.num, sh: e.sh, date: e.date, manual: true } }).select("*").single(); if (!r.error) { debtId = r.data.id; EV.unshift(r.data); } }
+  if (P.debt && P.debt.op === "take") { const left = P.debt.before - e.n, d = EV.find(x => x.id === P.debt.id);
+    const upd = left > 0 ? { amount: left } : { closed_at: new Date().toISOString(), closed_note: lineOf(e) };
+    const r = await sb.from("fairness_events").update(upd).eq("id", P.debt.id).select("*").single(); if (!r.error && d) Object.assign(d, r.data); }
+  const ev = await sb.from("fairness_events").insert({ kind: "edit", soldier_id: byName(e.who).id, other_id: e.to ? byName(e.to).id : null, who: e.who, other_who: e.to || null, type: e.type || null, amount: e.n ?? null,
+    note: e.note || null, data: { k: e.k, line: lineOf(e), why: e.why || "", date: e.date, sh: e.sh || [], e, delta: P.d, flags: P.flags, before, debt: P.debt, debtId } }).select("*").single();
+  if (!ev.error) EV.unshift(ev.data);
+  $("host").innerHTML = ""; status("ok", "עודכן ✓"); draw();
+}
+// "מה נערך ידנית" (24.11): every manual change, with "ערוך" (opens it again) and "מחק" (the numbers go back to what they were without it)
+async function undoEdit(x, quiet) {
+  const D = x.data || {};
+  if (x.kind === "manual") { for (const [k, [o, n]] of Object.entries(D)) if (k in (F[x.soldier_id] || {}) && F[x.soldier_id][k] === n) { const r = await sb.from("fairness").update({ [k]: o }).eq("soldier_id", x.soldier_id).select("*").single(); if (!r.error) F[x.soldier_id] = r.data; } }
+  else {
+    for (const [id, o] of Object.entries(D.delta || {})) { const f = F[id] || {}, nv = {}; for (const [k, v] of Object.entries(o)) nv[k] = (f[k] || 0) - v;
+      const r = await sb.from("fairness").update(nv).eq("soldier_id", id).select("*").single(); if (!r.error) F[id] = r.data; }
+    for (const [id, o] of Object.entries(D.flags || {})) { const back = Object.fromEntries(Object.keys(o).map(k => [k, !!((D.before || {})[id] || {})[k]]));
+      const r = await sb.from("fairness").update(back).eq("soldier_id", id).select("*").single(); if (!r.error) F[id] = r.data; }
+    if (D.debtId) { await sb.from("fairness_events").delete().eq("id", D.debtId); EV = EV.filter(e => e.id !== D.debtId); }
+    if (D.debt && D.debt.op === "take") { const r = await sb.from("fairness_events").update({ amount: D.debt.before, closed_at: null, closed_note: null }).eq("id", D.debt.id).select("*").single();
+      const d = EV.find(e => e.id === D.debt.id); if (!r.error && d) Object.assign(d, r.data); }
+  }
+  await sb.from("fairness_events").delete().eq("id", x.id); EV = EV.filter(e => e.id !== x.id);
+  if (!quiet) { status("ok", "נמחק ✓"); draw(); }
+}
+function drawManual() {
+  const L = EV.filter(e => e.kind === "edit" || e.kind === "manual");
+  $("manual").innerHTML = L.length ? L.map(x => `<li><span><b>${x.kind === "edit" ? esc(x.data.line) : esc(describe(x))}</b> · <span class="hint">${hm(x.at)}${x.note ? ` · 🔒 ${esc(x.note)}` : ""}</span></span>
+      <span class="row">${x.kind === "edit" ? `<button class="link" data-med="${x.id}">ערוך</button>` : ""}<button class="link" data-mdel="${x.id}" style="color:var(--bad)">מחק</button></span></li>`).join("") : '<li class="hint">עוד לא נערך כלום ידנית.</li>';
+  $("manual").querySelectorAll("[data-mdel]").forEach(b => b.onclick = async () => { if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "בטוח? המספרים יחזרו"; return; } b.disabled = true; await undoEdit(EV.find(e => e.id === b.dataset.mdel)); });
+  $("manual").querySelectorAll("[data-med]").forEach(b => b.onclick = async () => { const x = EV.find(e => e.id === b.dataset.med), e = x.data.e; await undoEdit(x, true); draw();
+    editDlg({ kind: e.kind, who: e.who, to: e.to, type: e.type ? TYPE[e.type] : "", n: e.n, m: e.m, date: e.date, why: e.why, note: e.note, sh: e.sh }); });
+}
+// "החלפות החודש" (18.11): every swap, in one table; each one is also in the explanation of both soldiers
+function drawSwaps() {
+  const since = new Date(Date.now() - 45 * 864e5).toISOString();
+  const L = EV.filter(e => e.at >= since && (e.kind === "debt" || e.kind === "convert" || (e.kind === "edit" && ["settle", "conv"].includes((e.data || {}).k))));
+  const K = { debt: "החלפה", settle: "החזר", conv: "המרה 3:1", convert: "המרה 3:1" };
+  $("swaps").innerHTML = L.length ? `<div class="tw"><table><thead><tr><th>תאריך</th><th>סוג</th><th>במקום מי</th><th>מי עשה</th><th>תורנות</th><th>סיבה</th></tr></thead><tbody>${L.map(e => { const D = e.data || {}, k = e.kind === "edit" ? D.k : e.kind;
+      const a = name(e.soldier_id) || e.who, b = name(e.other_id) || e.other_who, rev = k === "settle";
+      return `<tr><td>${esc(D.date || hm(e.at))}</td><td>${K[k]}</td><td>${esc(rev ? b : a)}</td><td>${esc(rev ? a : b)}</td><td style="font-size:.82rem">${(D.sh || []).map(h => esc(dutyTxt(h))).join(", ") || `${e.amount} ${TYPE[e.type] || ""}`}</td><td style="font-size:.82rem">${esc(e.kind === "debt" ? e.note || "" : D.why || "")}</td></tr>`; }).join("")}</tbody></table></div>`
+    : '<p class="hint">אין החלפות ב-45 הימים האחרונים.</p>';
+}
+// click on a name (18.11): the explanation, the notes, and editing
+function explain(id) {
+  const x = SOL.find(s => s.id === id), f = F[id] || {}, d = doneOf(x), open = EV.filter(e => e.kind === "debt" && !e.closed_at);
+  const lines = EV.filter(e => e.soldier_id === id || e.other_id === id).map(e => `${hm(e.at)} · ${esc(eventLine(e, name))}${e.note && e.kind === "edit" ? ` · 🔒 ${esc(e.note)}` : e.note && e.kind === "debt" ? ` · ${esc(e.note)}` : ""}`).filter(t => !/· $/.test(t));
+  const tmp = (x.tmp || []).filter(t => t.k === "exK" || t.k === "exG").map(t => `${t.k === "exK" ? (x.g === "f" ? "פטורה" : "פטור") + " זמנית ממטבחים" : (x.g === "f" ? "פטורה" : "פטור") + " זמנית משמירות"} מ-${dm(t.from)}${t.to ? ` עד ${dm(t.to)}` : ""}`);
+  sheet(`<div class="row" style="justify-content:space-between"><h2>${esc(x.n)} · ${esc(x.d || "")}</h2><button class="link" id="x">סגור</button></div>
+    <p>שמירות ${sc(f.bal_g || 0)}${f.under_g ? ' <span class="tag">חסר</span>' : ""} · מטבחים ${x.exK ? `<b>${x.g === "f" ? "פטורה" : "פטור"}</b>` : sc(f.bal_k || 0)}${f.under_k ? ' <span class="tag">חסר</span>' : ""}${f.cancelled_mh ? ` · מחפה בוטל: ${f.cancelled_mh}` : ""}</p>
+    ${d ? `<p class="hint">בטבלה הנוכחית: ${d.g} שמירות${d.pg != null ? ` מתוך ${d.pg}` : ""}${x.exK ? "" : ` · ${d.k} מטבחים${d.pk ? ` מתוך ${d.pk[0] === d.pk[1] ? d.pk[0] : d.pk[0] + "–" + d.pk[1]}` : ""}`}</p>` : ""}
+    ${tmp.length ? `<p>${tmp.map(esc).join(" · ")}</p>` : ""}
+    ${open.filter(e => e.soldier_id === id || e.other_id === id).map(e => `<div class="msg warn">${e.soldier_id === id ? `${ow(id)} ${e.amount} ${TYPE[e.type]} ל${esc(name(e.other_id) || e.other_who)}` : `מגיע ${fem(id) ? "לה" : "לו"} ${e.amount} ${TYPE[e.type]} מ${esc(name(e.soldier_id) || e.who)}`}</div>`).join("")}
+    ${f.note ? `<p>🔒 ${esc(f.note).replace(/\n/g, "<br>")}</p>` : ""}
+    <h3>מה קרה</h3><ul class="log">${lines.length ? lines.map(l => `<li>${l}</li>`).join("") : '<li class="hint">אין רישומים.</li>'}</ul>
+    <div class="row"><button id="xEdit">✎ עריכה ל${esc(x.n)}</button><button class="ghost" id="xRaw">תיקון ישיר של המספרים</button></div>`);
+  $("x").onclick = () => $("host").innerHTML = "";
+  $("xEdit").onclick = () => editDlg({ who: x.n });
+  $("xRaw").onclick = () => edit(id);
+}
+
+$("swapBtn").onclick = () => editDlg();
+$("q").oninput = () => draw();
+await load(); await loadPubs();
 $("boot").hidden = true; $("app").hidden = false;
 status("ok", "מחובר: " + me.email);
 draw();
