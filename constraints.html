@@ -201,6 +201,10 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-f]")
 await load();
 $("boot").hidden = true; $("app").hidden = false;
 status("ok", "מחובר: " + me.email); reset(); draw();
+// from step 3 of a board (2.12): "ערוך" opens the constraint here, and a link leads back to the same board
+{ const q = new URLSearchParams(location.search), b = q.get("b");
+  if (b) document.querySelector(".back").insertAdjacentHTML("afterend", ` <a href="boards.html?b=${encodeURIComponent(b)}" class="back" style="margin-inline-start:10px">← חזרה ללוח (שלב 3)</a>`);
+  if (q.get("edit") && CON.some(x => x.id === q.get("edit"))) edit(q.get("edit")); }
 </script>
 </body>
 </html>

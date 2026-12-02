@@ -593,10 +593,17 @@ async function drawMonth() {
   box.innerHTML = `<h2>אילוצי החודש <span class="hint">(${dm(s)}–${dm(e)} · ${rows.length})</span></h2>
     <p class="hint">כל מה שהמנוע ייקח בחשבון בטווח הלוח. חופשות, בקשות ותורנויות שנקבעו מראש מגיעות מ"אילוצי חיילים", והשאר מ"נתוני חיילים". שינוי קבוע (למשל מעבר סבב) עושים בנתוני החיילים.</p>
     ${rows.length ? `<ul class="mon">${rows.map(r => { const g = TAG[r.t]; return `<li><span><b>${esc(r.n)}</b> <span class="mtag" style="background:${g[1]};color:${g[2]}">${esc(r.lab || g[0])}</span> ${r.txt}${r.note ? ` · <span class="hint">${esc(r.note)}</span>` : ""}</span>
-      ${r.id ? `<button class="link" data-mrm="${r.id}" style="color:var(--bad)">הסר</button>` : `<a class="link" href="soldiers.html">ערוך בנתוני חיילים</a>`}</li>`; }).join("")}</ul>` : '<p class="hint">אין אילוצים בטווח הזה.</p>'}
-    <div class="row"><a href="constraints.html" class="link" style="font-weight:700">+ הוסף אילוץ</a><span id="monMsg"></span></div><div id="pinMsg"></div>`;
-  pinProblems().then(P => { if (!$("pinMsg")) return; $("pinMsg").innerHTML = (P.block.length ? `<div class="msg bad">🚨 תורנויות שנקבעו מראש ולא אפשריות פיזית (חוסם את השיבוץ):<br>${P.block.join("<br>")}</div>` : "")
-    + (P.warn.length ? `<div class="msg warn">⚠ ${P.warn.join("<br>⚠ ")}</div>` : ""); });
+      ${r.id ? `<span class="row"><a class="link" href="constraints.html?edit=${r.id}&b=${cur.id}">ערוך</a><button class="link" data-mrm="${r.id}" style="color:var(--bad)">הסר</button></span>` : `<a class="link" href="soldiers.html">ערוך בנתוני חיילים</a>`}</li>`; }).join("")}</ul>` : '<p class="hint">אין אילוצים בטווח הזה.</p>'}
+    <div class="row"><a href="constraints.html?b=${cur.id}" class="link" style="font-weight:700">+ הוסף אילוץ</a><span id="monMsg"></span></div><div id="pinMsg"></div>`;
+  pinProblems().then(async P => { if (!$("pinMsg")) return; const fx = await drawPinFixes(P); if (!$("pinMsg")) return;
+    $("pinMsg").innerHTML = (P.block.length ? `<div class="msg bad">🚨 תורנויות שנקבעו מראש ולא אפשריות פיזית (חוסם את השיבוץ):<br>${P.block.join("<br>")}</div>${fx}` : "")
+      + (P.warn.length ? `<div class="msg warn">⚠ ${P.warn.join("<br>⚠ ")}</div>` : "");
+    $("pinMsg").querySelectorAll("[data-pto]").forEach(b => b.onclick = async () => { b.disabled = true;
+      const { error } = await sb.from("constraints").update({ soldier_id: b.dataset.n }).eq("id", b.dataset.pto);
+      if (error) { $("monMsg").innerHTML = `<span class="msg bad">לא נשמר: ${esc(error.message)}</span>`; b.disabled = false; return; } drawMonth(); });
+    $("pinMsg").querySelectorAll("[data-prm]").forEach(b => b.onclick = async () => { if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "בטוח? לחץ שוב"; return; }
+      b.disabled = true; const { error } = await sb.from("constraints").delete().eq("id", b.dataset.prm);
+      if (error) { $("monMsg").innerHTML = `<span class="msg bad">לא הוסר: ${esc(error.message)}</span>`; b.disabled = false; return; } drawMonth(); }); });
   box.querySelectorAll("[data-mrm]").forEach(b => b.onclick = async () => {
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "בטוח? לחץ שוב"; return; }
     b.disabled = true; const { error } = await sb.from("constraints").delete().eq("id", b.dataset.mrm);
@@ -681,21 +688,41 @@ function drawWk() {
   $("wBody").querySelectorAll("[data-wk]").forEach(b => b.onclick = () => setWeekend(b.dataset.wk, b.dataset.v));
 }
 
-// duties fixed in advance that are physically impossible block going on to the run (24.11); a slot that is not ours only warns
+// duties fixed in advance that are physically impossible block going on to the run (24.11); a slot that is not ours only warns.
+// For each blocking one the system offers the best solutions (24.11, as in "עריכות חריגות"): the fairest free soldiers for the
+// same slot, or removing the fixing. "fix" carries what the step-3 card needs to show them.
 async function pinProblems() {
   const [{ data: so }, { data: co }] = await Promise.all([sb.from("soldiers").select("id,data"), sb.from("constraints").select("*")]);
-  const S = Object.fromEntries((so || []).map(r => [r.id, r.data])), L = cur.layout, block = [], warn = [];
+  const S = Object.fromEntries((so || []).map(r => [r.id, r.data])), L = cur.layout, block = [], warn = [], fix = [];
   const pins = (co || []).filter(c => c.kind === "pin" && c.slot && (c.slot.date || c.slot.d1) >= cur.start_date && (c.slot.date || c.slot.d1) <= cur.end_date);
   const lab = c => `${esc((S[c.soldier_id] || {}).n || "?")} · ${c.slot.k === "g" ? `${c.slot.pos} ${dm(c.slot.date)} ${String(c.slot.h).padStart(2, "0")}:00` : `מטבח ${dm(c.slot.d1)}`}`;
   const seen = {};
   for (const c of pins) { const q = c.slot, key = q.k === "g" ? `g|${q.date}|${q.pos}|${q.h}` : `k|${q.d1}`;
     const exists = q.k === "g" ? ((L.g[q.date] || {})[q.pos] || []).includes(+q.h) : (L.k[q.d1] || 0) > 0;
     if (!exists) warn.push(`${lab(c)}: המשבצת לא קיימת בלוח (לא תא של הפלוגה). הקביעה תבוטל אם לא תתוקן.`);
-    seen[key] = (seen[key] || []).concat(c); if (q.k === "g" && seen[key].length > 1 && seen[key].length === 2) block.push(`שני חיילים נקבעו לאותה משבצת: ${lab(c)}.`);
+    seen[key] = (seen[key] || []).concat(c);
+    if (q.k === "g" && seen[key].length === 2) { block.push(`שני חיילים נקבעו לאותה משבצת: ${lab(c)}.`); fix.push({ c, why: `נקבע גם ${esc((S[seen[key][0].soldier_id] || {}).n || "?")} לאותה משבצת` }); }
     const d = q.k === "g" ? q.date : q.d1, vac = (co || []).find(v => v.kind === "vac" && v.soldier_id === c.soldier_id && v.d1 <= d && v.d2 >= d);
-    if (vac) block.push(`${lab(c)}: בזמן חופשה מאושרת (${dm(vac.d1)}–${dm(vac.d2)}).`);
+    if (vac) { block.push(`${lab(c)}: בזמן חופשה מאושרת (${dm(vac.d1)}–${dm(vac.d2)}).`); fix.push({ c, why: `בזמן חופשה מאושרת (${dm(vac.d1)}–${dm(vac.d2)})`, vac }); }
   }
-  return { block, warn, n: pins.length };
+  return { block, warn, fix, pins, S, co: co || [], n: pins.length };
+}
+// the solutions under the red light in step 3: "קבע ל-X" for the 3 fairest free soldiers, "הסר את הקביעה", and for a vacation also
+// "ערוך את החופשה" (maybe the vacation is the mistake)
+async function drawPinFixes(P) {
+  if (!P.fix.length) return "";
+  const [{ data: f }, set] = await Promise.all([sb.from("fairness").select("*"), SET ? Promise.resolve(SET) : getSettings()]);
+  const SOL = Object.entries(P.S).map(([id, d]) => ({ id, ...d })), FAIR = Object.fromEntries((f || []).map(x => [x.soldier_id, x]));
+  const R = makeRules({ SOL, CON: P.co, SET: set, FAIR }), fs = new Set(cur.layout.fs || []);
+  const asSlot = q => q.k === "g" ? { k: "g", pos: q.pos, date: q.date, h: +q.h } : { k: "k", d1: q.d1, d2: fs.has(q.d1) ? addDays(q.d1, 1) : q.d1 };
+  const A = P.pins.map(c => ({ ...asSlot(c.slot), who: (P.S[c.soldier_id] || {}).n, pin: c.id }));
+  return P.fix.map(({ c, why, vac }) => {
+    const a = asSlot(c.slot), n = (P.S[c.soldier_id] || {}).n || "?", best = R.candidates(a, A.filter(x => x.pin !== c.id), n).filter(x => !x.w).slice(0, 3);
+    return `<div class="card" style="background:#fff5f5;margin-top:6px"><b>${esc(n)} · ${esc(slotPlain(a))}</b><span class="hint">${why}. פתרונות:</span>
+      <div class="row">${best.map(x => `<button class="ghost" data-pto="${c.id}" data-n="${esc(x.x.id)}">קבע ל${esc(x.x.n)} <span class="hint">(${x.bal > 0 ? "+" : ""}${x.bal})</span></button>`).join("") || '<span class="hint">אין חייל פנוי בלי חריגה.</span>'}
+        <button class="ghost" data-prm="${c.id}" style="color:var(--bad)">הסר את הקביעה</button>
+        ${vac ? `<a class="link" href="constraints.html?edit=${vac.id}&b=${cur.id}">ערוך את החופשה</a>` : ""}</div></div>`;
+  }).join("");
 }
 
 // step 5: the empty table (both boards, editable) and everything still open before the run
@@ -711,7 +738,7 @@ async function drawCheck() {
   if (ngMiss) warn.push(`חסרים שמות ב-${ngMiss} משבצות "נגד קשר" (אפשר להזין עכשיו בטבלה למטה, או אחרי השיבוץ).`);
   if (!c.g && !c.k) warn.push('הלוח ריק: לא סומנה אף משבצת של הפלוגה. <button class="link" data-go="u">להעלאה (שלב 1)</button>');
   $("vChk").innerHTML = `<p>${c.g} שמירות של הפלוגה · ${c.n} נגד קשר · ${c.k} מטבחים · ${P.n} תורנויות שנקבעו מראש 🔒</p>
-    ${P.block.length ? `<div class="msg bad">🚨 אי אפשר להמשיך לשיבוץ: תורנויות שנקבעו מראש ולא אפשריות פיזית:<br>${P.block.join("<br>")} <button class="link" data-go="c">לתיקון בשלב 3</button></div>` : ""}
+    ${P.block.length ? `<div class="msg bad">🚨 אי אפשר להמשיך לשיבוץ: תורנויות שנקבעו מראש ולא אפשריות פיזית:<br>${P.block.join("<br>")} <button class="link" data-go="c">לפתרונות בשלב 3</button></div>` : ""}
     ${warn.length ? `<div class="msg warn">⚠ שים לב לפני השיבוץ (אזהרה בלבד, אפשר להמשיך):<ul style="margin:4px 0 0;padding-inline-start:18px">${warn.map(w => `<li>${w}</li>`).join("")}</ul></div>` : '<div class="msg ok">✓ אין אזהרות.</div>'}
     <div class="row"><button id="toRun"${P.block.length ? " disabled" : ""}>המשך לשיבוץ ←</button></div>`;
   $("vChk").querySelectorAll("[data-go]").forEach(b => b.onclick = () => { tab = b.dataset.go; draw(); scrollTo(0, 0); });
@@ -977,6 +1004,8 @@ await load();
 $("boot").hidden = true; $("app").hidden = false;
 status("ok", "מחובר: " + me.email);
 drawList();
+// a link back from "אילוצי חיילים" (?b=id) opens that board again, at the step it was left on
+{ const b = new URLSearchParams(location.search).get("b"); if (b && boards.some(x => x.id === b)) openBoard(b); }
 </script>
 </body>
 </html>
