@@ -74,6 +74,7 @@ bdi{unicode-bidi:isolate}
   </div>
   <div id="bigBox"></div>
   <div id="alertBox"></div>
+  <div id="pendBox"></div>
   <input id="q" placeholder="חיפוש שם" autocomplete="off" style="max-width:260px">
   <table aria-label="טבלת צדק">
     <colgroup><col class="n"><col><col><col><col><col></colgroup>
@@ -135,8 +136,8 @@ function draw() {
       const dl = owes.map(e => `${ow(x.id)} ${qty(e)} ל${esc(name(e.other_id) || e.other_who)}`).concat(owed.map(e => `מגיע ${fem(x.id) ? "לה" : "לו"} ${qty(e)} מ${esc(name(e.soldier_id) || e.who)}`));
       const big = Math.abs(f.bal_g || 0) >= 4 || Math.abs(f.bal_k || 0) >= 4;
       if (big && !f.big_ok) bigs.push(x.n);
-      h += `<tr class="srow" tabindex="0" data-id="${x.id}"><td class="name" style="background:var(${col(x.d)})">${esc(x.n)}${f.note ? " 📝" : ""}${big ? (f.big_ok ? ' <span class="tag" style="background:#e0f2e3;color:#14532d">4+ אושר</span>' : ' <span class="tag" style="background:#fde3e3;color:#9c1c1c">⚠ 4+ לאישור</span>') : ""}</td>
-        <td>${sc(f.bal_g || 0)}${f.under_g ? ' <span class="tag">חסר</span>' : ""}</td>
+      h += `<tr class="srow" tabindex="0" data-id="${x.id}"><td class="name" style="background:var(${col(x.d)})">${esc(x.n)}${f.note ? " 📝" : ""}${pendFor(x.n).length ? ' <span class="tag">ממתין</span>' : ""}${big ? (f.big_ok ? ' <span class="tag" style="background:#e0f2e3;color:#14532d">4+ אושר</span>' : ' <span class="tag" style="background:#fde3e3;color:#9c1c1c">⚠ 4+ לאישור</span>') : ""}</td>
+        ${""}<td>${sc(f.bal_g || 0)}${f.under_g ? ' <span class="tag">חסר</span>' : ""}</td>
         <td>${x.exK ? '<span class="hint">פטור</span>' : sc(f.bal_k || 0)}${f.under_k ? ' <span class="tag">חסר</span>' : ""}${f.extra_k ? ' <span class="tag">מטבח נוסף</span>' : ""}</td>
         <td style="font-size:.82rem">${(() => { const dn = doneOf(x); if (!dn) return ""; return `${dn.g}${dn.pg != null ? `/${dn.pg}` : ""} ש${x.exK ? "" : ` · ${dn.k}${dn.pk ? `/${dn.pk[1]}` : ""} מ`}`; })()}</td>
         <td>${f.cancelled_mh || ""}</td><td style="font-size:.82rem">${dl.join("<br>") || ""}</td></tr>`;
@@ -150,7 +151,7 @@ function draw() {
   $("tb").innerHTML = h;
   drawAlerts(open);
   $("bigBox").innerHTML = bigs.length ? `<div class="msg bad">⚠ יתרה של 4 ומעלה דורשת אישור רס"פ (2.4): ${bigs.map(esc).join(", ")}. לאישור: לוחצים על החייל ומסמנים "הרס"פ אישר".</div>` : "";
-  drawManual(); drawSwaps();
+  drawManual(); drawSwaps(); drawPending();
   $("tb").querySelectorAll("tr.srow").forEach(r => { const o = () => explain(r.dataset.id); r.onclick = o; r.onkeydown = e => { if (e.key === "Enter") o(); }; });
   $("debts").innerHTML = open.length ? open.map(e => `<div class="row" style="justify-content:space-between;border-top:1px solid var(--soft);padding-top:6px">
       <span><b>${esc(name(e.soldier_id) || e.who)}</b> ${ow(e.soldier_id)} ${e.amount} ${TYPE[e.type]} ל<b>${esc(name(e.other_id) || e.other_who)}</b> · ${when(e.at)}${e.note ? ` · ${esc(e.note)}` : ""}</span>
@@ -358,10 +359,11 @@ const KINDS = [["debt", "חוב אישי חדש", "who to type n num sh"], ["set
   ["gen", "חוסר או עודף כללי", "who type n"], ["set", "קביעת יתרה", "who type n"], ["mc", "מחפה שבוטל", "who n"], ["under", "לא הגיע לפוטנציאל", "who type"], ["ununder", "הסרת הסימון \"חסר\"", "who type"],
   ["done", "תיקון ביצוע בפועל", "who type n m"], ["pot", "תיקון פוטנציאל אישי", "who type n m"], ["ops", "סימון: החליף בהיעדרות מבצעית", "who"], ["unops", "הסרת סימון היעדרות מבצעית", "who"], ["note", "הערה בלבד", "who"]];
 const kindOf = t => { t = (t || "").trim(); return KINDS.find(k => k[1] === t) || (t.length > 2 && KINDS.filter(k => k[1].includes(t)).length === 1 ? KINDS.find(k => k[1].includes(t)) : null); };
-let PUBS = [], POT = {};
+let PUBS = [], POT = {}, PEND = [];
 async function loadPubs() {
   const [p, b] = await Promise.all([sb.from("published_latest").select("board_id,title,start_date,end_date,assign").order("start_date"), sb.from("boards").select("id,layout")]);
   PUBS = p.data || []; POT = Object.fromEntries((b.data || []).map(x => [x.id, (x.layout || {}).pot]));
+  const { data: pe } = await sb.from("edits").select("*").like("kind", "pending:%").order("created_at"); PEND = pe || [];
 }
 const curPub = () => { const t = new Date().toISOString().slice(0, 10); return PUBS.find(p => p.start_date <= t && t <= p.end_date) || PUBS[PUBS.length - 1]; };
 const dkey = a => a.k === "g" ? `g|${a.date}|${a.pos}|${a.h}` : `k|${a.d1}`;
@@ -546,6 +548,12 @@ function drawManual() {
   $("manual").querySelectorAll("[data-mdel]").forEach(b => b.onclick = async () => { if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "בטוח? המספרים יחזרו"; return; } b.disabled = true; await undoEdit(EV.find(e => e.id === b.dataset.mdel)); });
   $("manual").querySelectorAll("[data-med]").forEach(b => b.onclick = async () => { const x = EV.find(e => e.id === b.dataset.med), e = x.data.e; await undoEdit(x, true); draw();
     editDlg({ kind: e.kind, who: e.who, to: e.to, type: e.type ? TYPE[e.type] : "", n: e.n, m: e.m, date: e.date, why: e.why, note: e.note, sh: e.sh }); });
+}
+const pendFor = n => PEND.filter(e => e.who === n || (e.changes || []).some(c => c.to === n || c.from === n || c.debtor === n));
+function drawPending() {
+  $("pendBox").innerHTML = PEND.length ? `<div class="card"><h2>שינויים שממתינים לאישור (${PEND.length})</h2><p class="hint">עוד לא בוצעו ולא נספרים במספרים. אחרי האישור טבלת הצדק מתעדכנת במלואה.</p>
+    <ul class="log">${PEND.map(e => { const D = { absence: "היעדרות", cancel_mh: "ביטול מחפה", manual: "שינוי ידני", swap: "החלפה", extra: "תורנות נוספת" }[e.kind.replace(/^pending:/, "")] || "";
+      return `<li><b>${D}</b>${e.who ? ` · ${esc(e.who)}` : ""}${e.reason ? ` · ${esc(e.reason)}` : ""}: ${(e.changes || []).map(c => `${esc(c.from || "ריק")} ← ${esc(c.to || "ריק")}${c.fair === "debt" && c.to ? ` (אם יאושר: ${esc(c.debtor || c.from)} ${ow((byName(c.debtor || c.from) || {}).id)} ל${esc(c.to)})` : ""}`).join(", ")} <a href="edits.html">לאישור במסך העריכות ←</a></li>`; }).join("")}</ul></div>` : "";
 }
 // "החלפות החודש" (18.11): every swap, in one table; each one is also in the explanation of both soldiers
 function drawSwaps() {

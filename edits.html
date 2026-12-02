@@ -55,6 +55,7 @@ table.tgrid td.dt{background:var(--date);color:#fff;font-weight:700} table.tgrid
 table.tgrid tr.sg td.c,table.tgrid tr.sg td.pos{background:var(--sg)} table.tgrid tr.mh td.c,table.tgrid tr.mh td.pos{background:var(--mh)}
 table.tgrid tr.sg td{border-top:2px solid var(--fg)}
 table.tgrid td.c{cursor:pointer;font-weight:700} table.tgrid td.c:hover{outline:2px solid var(--accent);outline-offset:-2px}
+table.tgrid td.chg,table td.chg{background:#ffd966!important} td.chg s{opacity:.6}
 table.tgrid td.c.no{background:#fff!important;cursor:default}
 @media (max-width:640px){ /* phone (1.12): full names, sideways scroll, date and day stay in place */
   table.tgrid{min-width:600px}
@@ -207,7 +208,9 @@ function closes(s, thu) {
 const thuOf = d => [0, 1, 2, 3, 4, 5, 6].map(i => addDays(d, -i)).find(x => dow(x) === 4);
 
 const me = await requireEditor(); if (!me) throw 0;
-let PUBS = [], pub = null, SOL = [], FAIR = {}, CON = [], EDITS = [], tab = "abs", tview = "g";
+let PUBS = [], pub = null, SOL = [], FAIR = {}, CON = [], EDITS = [], PEND = [], DEBTS = [], tab = "abs", tview = "g";
+// a change that was entered but not approved yet (5.3, 21.11) is kept with its kind marked "pending:"
+const isPend = e => /^pending:/.test(e.kind), kindOfEdit = e => e.kind.replace(/^pending:/, "");
 async function load() {
   const [p, s, f, c] = await Promise.all([sb.from("published_latest").select("*").order("start_date"), sb.from("soldiers").select("id,data"),
     sb.from("fairness").select("*"), sb.from("constraints").select("*")]);
@@ -215,7 +218,8 @@ async function load() {
   PUBS = p.data; SOL = s.data.map(r => ({ id: r.id, ...r.data })); FAIR = Object.fromEntries(f.data.map(r => [r.soldier_id, r])); CON = c.data;
   $("names").innerHTML = SOL.filter(x => !x.off).map(x => `<option value="${esc(x.n)}">`).join("");
 }
-async function loadEdits() { const { data } = await sb.from("edits").select("*").eq("board_id", pub.board_id).order("created_at", { ascending: false }); EDITS = data || []; drawLog(); if (tab === "tbl") drawTable(); loadHist(); }
+async function loadEdits() { const [{ data }, d] = await Promise.all([sb.from("edits").select("*").eq("board_id", pub.board_id).order("created_at", { ascending: false }), sb.from("fairness_events").select("*").eq("kind", "debt")]);
+  DEBTS = d.data || []; PEND = (data || []).filter(isPend); EDITS = (data || []).filter(e => !isPend(e)); drawLog(); if (tab === "tbl") drawTable(); loadHist(); }
 const byName = n => SOL.find(x => x.n === n);
 
 // home (a weekend he does not close, or an approved vacation) at time [s,e]?
@@ -263,7 +267,17 @@ function candidates(a, assign, skip) {
 // operational: no overlap in the department, more of the department left on call, then fair.
 const fairCmp = (p, q) => (p.w ? 1 : 0) - (q.w ? 1 : 0) || p.bal - q.bal || p.near - q.near || p.total - q.total;
 const opCmp = (p, q) => (p.w ? 1 : 0) - (q.w ? 1 : 0) || p.dp.overlap.length - q.dp.overlap.length || q.dp.onCall - p.dp.onCall || fairCmp(p, q);
-const explain = r => r.w ? `לא פנוי: ${r.w}` : `טבלת צדק ${r.bal > 0 ? "+" : ""}${r.bal} · ${r.near} תורנויות ב-4 הימים מסביב · ${r.total} בטבלה · חפיפה במחלקה: ${r.dp.overlap.length ? esc(r.dp.overlap.join(", ")) : "אין"} · כוננים שנשארים במחלקה: ${r.dp.onCall}`;
+function reasons(x, t) {
+  const f = FAIR[x.id] || {}, out = [], open = DEBTS.filter(d => !d.closed_at && d.type === t);
+  if (t === "g" && f.cancelled_mh) out.push(`${f.cancelled_mh} מחפה בוטל (סיבה עדיפה לתורנות)`);
+  if ((t === "g" ? f.under_g : f.under_k)) out.push("לא הגיע/ה לפוטנציאל בגלל מחסור במשבצות (סיבה עדיפה)");
+  open.filter(d => d.soldier_id === x.id).forEach(d => out.push(`חוב אישי ל${(SOL.find(y => y.id === d.other_id) || {}).n || d.other_who}: ${d.amount} (לא מעלה עדיפות, יושלם בהמשך)`));
+  open.filter(d => d.other_id === x.id).forEach(d => out.push(`מגיע לו/לה מ${(SOL.find(y => y.id === d.soldier_id) || {}).n || d.who}: ${d.amount}`));
+  const net = ((t === "g" ? f.bal_g : f.bal_k) || 0) + open.filter(d => d.soldier_id === x.id).reduce((a, d) => a + d.amount, 0) - open.filter(d => d.other_id === x.id).reduce((a, d) => a + d.amount, 0);
+  if (net) out.push(`${net < 0 ? "חוסר" : "עודף"} כללי: ${net > 0 ? "+" : ""}${net} (מאזן נקי, בלי חובות אישיים)`);
+  return out.length ? out : ["אין סיבה מיוחדת: מאזן 0"];
+}
+const explain = (r, t) => r.w ? `לא פנוי: ${r.w}` : `<details style="display:inline"><summary style="display:inline;cursor:pointer;text-decoration:underline dotted">טבלת צדק ${r.bal > 0 ? "+" : ""}${r.bal}</summary> <span class="hint">למה: ${reasons(r.x, t || "g").map(esc).join(" · ")}</span></details> · ${r.near} תורנויות ב-4 הימים מסביב · ${r.total} בטבלה · חפיפה במחלקה: ${r.dp.overlap.length ? esc(r.dp.overlap.join(", ")) : "אין"} · כוננים שנשארים במחלקה: ${r.dp.onCall}`;
 
 function drawPubs() {
   const t = todayIso(), cur = PUBS.find(p => p.start_date <= t && t <= p.end_date) || PUBS[PUBS.length - 1];
@@ -310,6 +324,11 @@ function gimel() {
 }
 ["aWhy", "gD", "gT", "gN", "aWho"].forEach(id => $(id).addEventListener("input", gimel));
 gimel();
+function top3(q) {
+  const L = q.R.filter(r => !r.w).slice(0, 3); if (L.length < 2) return "";
+  const [a, b] = L, why = a.bal !== b.bal ? "הכי בחוסר בטבלת הצדק (מאזן נקי)" : a.near !== b.near ? "פחות תורנויות ב-4 הימים מסביב" : a.total !== b.total ? "פחות תורנויות בטבלה" : "שוויון בכל הקריטריונים";
+  return `<div class="hint">מובילים: ${L.map(r => `${esc(r.x.n)} (${r.bal > 0 ? "+" : ""}${r.bal}, ${r.near} ב-4 ימים, ${r.total} בטבלה)`).join(" · ")}. <b>${esc(a.x.n)} ${fm(a.x.n) ? "נבחרה" : "נבחר"}:</b> ${why}.</div>`;
+}
 $("aFind").onclick = () => {
   const out = $("aOut"), x = byName($("aWho").value.trim()); if (!x) { out.innerHTML = '<div class="msg bad">צריך לבחור חייל מהרשימה.</div>'; return; }
   const r = range($("aD1").value, $("aH1").value, $("aD2").value, $("aH2").value); if (!r) { out.innerHTML = '<div class="msg bad">הטווח לא ברור. אפשר להקליד למשל 25.11 ו-00:00 עד 26.11 ו-23:59.</div>'; return; }
@@ -322,14 +341,21 @@ $("aFind").onclick = () => {
     return { a, R, pick: best ? best.x.n : "", mv }; }); };
   const alt = { op: build(opCmp), fair: build(fairCmp) };
   const cell = (q, k, i) => `<select data-k="${k}" data-i="${i}">${q.R.map(r => `<option value="${esc(r.x.n)}"${r.x.n === q.pick ? " selected" : ""}>${esc(r.x.n)}${r.w ? " ⚠" : ""}</option>`).join("")}<option value="">— להשאיר בלי שיבוץ —</option></select>
-    <div class="why" id="w${k}${i}">${q.pick ? explain(q.R.find(r => r.x.n === q.pick)) : "אין אף חייל פנוי"}</div>
+    <div class="why" id="w${k}${i}">${q.pick ? explain(q.R.find(r => r.x.n === q.pick), q.a.k) : "אין אף חייל פנוי"}</div>
+    ${k === "fair" ? top3(q) : ""}
     ${q.mv ? `<div class="msg warn" style="font-weight:600">הזזה אחת אפשרית (דורשת אישור, 25.11): ${esc(q.mv.y)} ${fm(q.mv.y) ? "עוברת" : "עובר"} מ${plain(q.mv.b)} לכאן, ו${esc(q.mv.z)} ${fm(q.mv.z) ? "לוקחת" : "לוקח"} את ${plain(q.mv.b)}.<br><label class="chk"><input type="checkbox" data-mv="${k}${i}">השתמש בהזזה</label></div>` : ""}`;
-  out.innerHTML = `<p class="hint">${op ? "היעדרות מבצעית: עולה מי שפנוי. החוב נוצר כרגיל, וביטולו ידני (21.11)." : "שתי חלופות, תמיד (27.11). אפשר לשנות כל מחליף."}</p>
+  // operational absence (21.11): instead of two alternatives, the free soldiers of each slot; the editor picks who actually went up
+  if (op) { alt.op.forEach(q => q.R = q.R.filter(r => !r.w));
+    out.innerHTML = `<p class="hint">היעדרות מבצעית: לכל משבצת רשימת הפנויים. בוחרים מי עלה בפועל. החוב נוצר כרגיל, וביטולו ידני (21.11). המחליף מקבל הערה ולא יתועדף להשלמה עד סוף הטבלה.</p>
+      <table><thead><tr><th>תורנות של ${esc(x.n)}</th><th>מי עלה בפועל (פנויים בלבד)<input type="radio" name="alt" value="op" checked hidden></th></tr></thead>
+      <tbody>${hit.map((a, i) => `<tr><td>${slotTxt(a)}</td><td>${cell(alt.op[i], "op", i)}</td></tr>`).join("")}</tbody></table><button id="aGo">בדוק ואשר</button>`;
+  } else
+  out.innerHTML = `<p class="hint">שתי חלופות, תמיד (27.11). אפשר לשנות כל מחליף.</p>
     <table><thead><tr><th>תורנות של ${esc(x.n)}</th><th><label class="chk" style="color:#fff"><input type="radio" name="alt" value="op"${op ? " checked" : ""}>חלופה 1: מבצעית</label></th><th><label class="chk" style="color:#fff"><input type="radio" name="alt" value="fair"${op ? "" : " checked"}>חלופה 2: הוגנת</label></th></tr></thead>
     <tbody>${hit.map((a, i) => `<tr><td>${slotTxt(a)}${alt.op[i].pick && alt.op[i].pick === alt.fair[i].pick ? '<br><span class="same">זהה בשתי החלופות</span>' : ""}</td><td>${cell(alt.op[i], "op", i)}</td><td>${cell(alt.fair[i], "fair", i)}</td></tr>`).join("")}</tbody></table>
     <button id="aGo">בדוק ואשר</button>`;
   out.querySelectorAll("select[data-k]").forEach(s => s.onchange = () => { const q = alt[s.dataset.k][+s.dataset.i]; q.pick = s.value; const r = q.R.find(r => r.x.n === s.value);
-    $("w" + s.dataset.k + s.dataset.i).innerHTML = r ? explain(r) : "המשבצת תישאר בלי שיבוץ"; });
+    $("w" + s.dataset.k + s.dataset.i).innerHTML = r ? explain(r, q.a.k) : "המשבצת תישאר בלי שיבוץ"; });
   $("aGo").onclick = () => {
     const k = out.querySelector('input[name="alt"]:checked').value, fair = $("aDebt").checked ? "debt" : "credit", changes = [];
     alt[k].forEach((q, i) => { const mv = q.mv && out.querySelector(`[data-mv="${k}${i}"]`)?.checked;
@@ -445,10 +471,38 @@ function preview(ed) {
     <h2>טבלת הצדק</h2>${Object.keys(fx).length ? `<ul class="hint" style="margin:0">${Object.entries(fx).map(([n, v]) => `<li><b>${esc(n)}</b>: ${["g", "k"].filter(t => v[t]).map(t => `${TYPE[t]} ${v[t] > 0 ? "+" : ""}${v[t]}`).join(", ")}${v.mh ? ` מחפה בוטל +${v.mh}` : ""}</li>`).join("")}</ul>` : '<p class="hint">בלי שינוי.</p>'}
     ${ed.changes.some(c => c.fair === "debt" && c.to) ? `<p class="hint">ייפתח חוב: ${ed.changes.filter(c => c.fair === "debt" && c.to).map(c => `${esc(c.debtor || c.from)} ${fm(c.debtor || c.from) ? "חייבת" : "חייב"} ${ONE[c.slot.k]} ל${esc(c.to)}`).join(", ")}.</p>` : ""}
     ${blocks.length ? `<div class="msg bad">🚨 לא אפשרי פיזית (חוסם): ${blocks.join("; ")}</div>` : ""}${warns.length ? `<div class="msg warn">⚠ ${warns.join("<br>⚠ ")}</div>` : ""}
-    <div class="row"><button id="pGo"${blocks.length ? " disabled" : ""}>אשר ופרסם</button><button class="ghost" id="pNo">חזרה בלי לאשר</button></div><div id="pMsg"></div></div>`;
+    <div class="row"><button id="pGo"${blocks.length ? " disabled" : ""}>בדוק ואשר בטבלה המלאה</button>${ed.pendingId ? "" : '<button class="ghost" id="pSave">שמור כממתין לאישור</button>'}<button class="ghost" id="pNo">חזרה בלי לאשר</button></div><div id="pMsg"></div></div>`;
   $("pNo").onclick = () => { $("preview").innerHTML = ""; };
-  $("pGo").onclick = () => commit(ed, after, fx, false);
+  $("pGo").onclick = () => fullView(ed, after, fx);
+  if ($("pSave")) $("pSave").onclick = () => savePending(ed);
   $("preview").scrollIntoView({ behavior: "smooth" });
+}
+// the intermediate screen (20.11): the full table after the change; changed slots in yellow, the old name struck and the new one bold
+function fullView(ed, after, fx) {
+  const ch = new Set(ed.changes.map(c => slotKey(c.slot))), old = {}; ed.changes.forEach(c => old[slotKey(c.slot)] = c.add ? null : c.from);
+  const ds = []; for (let d = pub.start_date; d <= pub.end_date; d = addDays(d, 1)) ds.push(d);
+  const G = {}, K = {}; after.forEach(a => { if (a.k === "g") ((G[a.date] ||= {})[a.pos] ||= {})[a.h] = a; else (K[a.d1] ||= []).push(a); });
+  const cellOf = a => { const k = slotKey(a), hit = ch.has(k); return `<td class="${hit ? "chg" : ""}">${hit && old[k] ? `<s>${esc(old[k])}</s> ` : ""}${a.cancelled ? "<b>בוטל</b>" : hit ? `<b>${esc(a.who || "ריק")}</b>` : esc(a.who || "")}</td>`; };
+  $("preview").innerHTML = `<div class="card"><h2>בדיקה לפני אישור</h2><p class="hint">אחרי האישור ישתנו רק המשבצות הצהובות. שאר הטבלה לא זזה.</p>
+    <div class="tw"><table class="tgrid"><thead><tr><th>תאריך</th><th>יום</th><th>עמדה</th>${["08–12", "12–16", "16–20", "20–24", "00–04", "04–08"].map(x => `<th><bdi dir="ltr">${x}</bdi></th>`).join("")}</tr></thead><tbody>${ds.map(d => ["ש.ג", "מחפה"].map((p, j) => `<tr class="${j ? "mh" : "sg"}">${j ? "" : `<td class="dt" rowspan="2">${dm(d)}</td><td class="dw" rowspan="2">${DOW[dow(d)]}</td>`}<td class="pos">${p}</td>${[8, 12, 16, 20, 0, 4].map(h => { const a = (G[d] || {})[p] && G[d][p][h]; return a ? cellOf(a) : "<td></td>"; }).join("")}</tr>`).join("")).join("")}</tbody></table></div>
+    <h2>מטבחים</h2><div class="tw"><table><tbody>${Object.keys(K).sort().map(d => `<tr><td>${dm(d)}</td>${K[d].map(cellOf).join("")}</tr>`).join("")}</tbody></table></div>
+    <div class="row"><button id="fGo">אשר סופית</button><button class="ghost" id="fNo">חזרה בלי לאשר</button></div><div id="pMsg"></div></div>`;
+  $("fNo").onclick = () => preview(ed);
+  $("fGo").onclick = () => commit(ed, after, fx, false);
+  $("preview").scrollIntoView({ behavior: "smooth" });
+}
+// "ממתין לאישור" (21.11): not in the table, not in the numbers; the fairness table shows it only as a note
+async function savePending(ed) {
+  const { error } = await sb.from("edits").insert({ id: newId(), board_id: pub.board_id, kind: "pending:" + ed.kind, who: ed.who, reason: ed.reason, note: ed.note, changes: ed.changes });
+  if (error) { $("pMsg").innerHTML = `<div class="msg bad">לא נשמר: ${esc(error.message)}</div>`; return; }
+  $("preview").innerHTML = '<div class="msg ok">נשמר כממתין לאישור ✓ השינוי עוד לא בטבלה ולא במספרים של טבלת הצדק. מאשרים אותו ב"בדוק ואשר" ברשימה למטה.</div>';
+  ["aOut", "mOut", "nOut", "sOut", "xOut"].forEach(id => $(id).innerHTML = ""); loadEdits();
+}
+// approving a pending change later: its slots must still hold who they held when it was entered
+function approvePending(e) {
+  const miss = e.changes.filter(c => !c.add && !pub.assign.some(b => sameSlot(b, c.slot) && b.who === c.from && !b.cancelled));
+  if (miss.length) { $("preview").innerHTML = `<div class="msg bad">אי אפשר לאשר: ${miss.length} מהמשבצות השתנו מאז שהשינוי נרשם (${miss.map(c => slotTxt(c.slot)).join(", ")}). מחק אותו והזן מחדש.</div>`; return; }
+  preview({ kind: kindOfEdit(e), who: e.who, reason: e.reason, note: e.note, changes: e.changes, pendingId: e.id });
 }
 // write the fairness changes, the debts, a new published version, and the log row (or mark a reverted one)
 async function commit(ed, after, fx, revertOf) {
@@ -460,7 +514,7 @@ async function commit(ed, after, fx, revertOf) {
     const { data, error } = await sb.from("fairness").update(nv).eq("soldier_id", x.id).select("*").single();
     if (error) { say(`<div class="msg bad">נעצר בטבלת הצדק (${esc(n)}): ${esc(error.message)}. שום דבר לא פורסם.</div>`); status("bad", "לא הושלם"); return; }
     FAIR[x.id] = data; }
-  const editId = revertOf ? revertOf.id : newId();
+  const editId = revertOf ? revertOf.id : ed.pendingId || newId();
   if (revertOf) await sb.from("fairness_events").delete().eq("kind", "debt").eq("data->>edit_id", editId);
   else for (const c of ed.changes.filter(c => c.fair === "debt" && c.to && (c.debtor || c.from))) {
     const debtor = c.debtor || c.from;
@@ -471,6 +525,7 @@ async function commit(ed, after, fx, revertOf) {
     assign: after, nogad: pub.nogad || {}, fairness }).select("*").single();
   if (pe) { say(`<div class="msg bad">טבלת הצדק עודכנה, אבל הטבלה לא פורסמה: ${esc(pe.message)}. נסה שוב.</div>`); status("bad", "לא פורסם"); return; }
   if (revertOf) await sb.from("edits").update({ reverted_at: new Date().toISOString(), reverted_by: me.email }).eq("id", editId);
+  else if (ed.pendingId) await sb.from("edits").update({ kind: ed.kind, publication_id: np.id, created_at: new Date().toISOString() }).eq("id", editId);
   else await sb.from("edits").insert({ id: editId, board_id: pub.board_id, publication_id: np.id, kind: ed.kind, who: ed.who, reason: ed.reason, note: ed.note, changes: ed.changes });
   PUBS = PUBS.map(p => p.board_id === np.board_id ? np : p); pub = np;
   $("preview").innerHTML = `<div class="msg ok">${revertOf ? "השינוי בוטל ופורסם ✓" : "אושר ופורסם ✓"} החיילים רואים את הטבלה המעודכנת בקישור, וטבלת הצדק עודכנה. <a href="view.html" target="_blank">פתח את מה שהחיילים רואים ←</a></div>`;
@@ -492,10 +547,21 @@ async function revert(e, btn) {
 function drawLog() {
   const K = { absence: "היעדרות", cancel_mh: "ביטול מחפה", manual: "שינוי ידני", swap: "החלפה בין שני חיילים", extra: "תורנות נוספת" };
   const live = EDITS.filter(e => !e.reverted_at);
-  $("log").innerHTML = EDITS.length ? EDITS.map(e => `<li class="${e.reverted_at ? "rev" : ""}"><b>${K[e.kind] || e.kind}</b>${e.who ? ` · ${esc(e.who)}` : ""}${e.reason ? ` · ${esc(e.reason)}` : ""} · <span class="hint">${new Date(e.created_at).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
-      ${e.reverted_at ? ` · <b>בוטל</b>` : (e === live[0] ? ` <button class="link" data-rv="${e.id}" style="color:var(--bad)">בטל שינוי</button>` : "")}
+  const pend = PEND.map(e => `<li style="background:#fff8e1;border-radius:8px;padding:6px"><b>${K[kindOfEdit(e)] || kindOfEdit(e)}</b>${e.who ? ` · ${esc(e.who)}` : ""}${e.reason ? ` · ${esc(e.reason)}` : ""} · <span class="tag" style="background:#fff1cc;color:#633900;border-radius:4px;padding:0 6px">ממתין לאישור · עוד לא בטבלה</span>
+      <button class="link" data-pok="${e.id}">בדוק ואשר</button> <button class="link" data-pdel="${e.id}" style="color:var(--bad)">מחק</button>
+      <div class="hint">${e.changes.map(c => `${slotTxt(c.slot)}: ${esc(c.from || "ריק")} ← ${esc(c.to || "ריק")}`).join("<br>")}</div></li>`).join("");
+  const debtBtns = e => DEBTS.filter(d => (d.data || {}).edit_id === e.id).map(d => d.closed_at
+    ? (/בוטל בהחלטת/.test(d.closed_note || "") ? ` <button class="link" data-dre="${d.id}">החזר חוב (${esc(d.who)} ← ${esc(d.other_who)})</button>` : "")
+    : ` <button class="link" data-dca="${d.id}">בטל חוב (${esc(d.who)} ← ${esc(d.other_who)})</button>`).join("");
+  $("log").innerHTML = pend + (EDITS.length ? EDITS.map(e => `<li class="${e.reverted_at ? "rev" : ""}"><b>${K[e.kind] || e.kind}</b>${e.who ? ` · ${esc(e.who)}` : ""}${e.reason ? ` · ${esc(e.reason)}` : ""} · <span class="hint">${new Date(e.created_at).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+      ${e.reverted_at ? ` · <b>בוטל</b>` : (e === live[0] ? ` <button class="link" data-rv="${e.id}" style="color:var(--bad)">בטל שינוי</button>` : "")}${e.reverted_at ? "" : debtBtns(e)}
       <div class="hint">${e.changes.map(c => `${slotTxt(c.slot)}: ${c.add ? "נוספה ← " : `${esc(c.from || "ריק")} ← `}${c.fair === "cancel_mh" ? "בוטל" : esc(c.to || "ריק")}${c.fair === "debt" ? ` (חוב${c.debtor ? " של " + esc(c.debtor) : ""})` : c.fair === "none" ? " (בלי שינוי בצדק)" : ""}`).join("<br>")}</div>
-      ${e.note ? `<div class="hint">🔒 ${esc(e.note)}</div>` : ""}</li>`).join("") : '<li class="hint">עוד אין שינויים בטבלה הזו.</li>';
+      ${e.note ? `<div class="hint">🔒 ${esc(e.note)}</div>` : ""}</li>`).join("") : (pend ? "" : '<li class="hint">עוד אין שינויים בטבלה הזו.</li>'));
+  $("log").querySelectorAll("[data-pok]").forEach(b => b.onclick = () => approvePending(PEND.find(e => e.id === b.dataset.pok)));
+  $("log").querySelectorAll("[data-pdel]").forEach(b => b.onclick = async () => { if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "בטוח? לחץ שוב"; return; } await sb.from("edits").delete().eq("id", b.dataset.pdel); loadEdits(); });
+  // the debt only: the balances stay (the shortfall remains a general one, 2.2); restoring reopens it
+  $("log").querySelectorAll("[data-dca]").forEach(b => b.onclick = async () => { await sb.from("fairness_events").update({ closed_at: new Date().toISOString(), closed_note: "בוטל בהחלטת הרס\"פ (מסך העריכות)" }).eq("id", b.dataset.dca); loadEdits(); });
+  $("log").querySelectorAll("[data-dre]").forEach(b => b.onclick = async () => { await sb.from("fairness_events").update({ closed_at: null, closed_note: null }).eq("id", b.dataset.dre); loadEdits(); });
   $("log").querySelectorAll("[data-rv]").forEach(b => b.onclick = () => revert(EDITS.find(e => e.id === b.dataset.rv), b));
 }
 
