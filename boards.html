@@ -135,6 +135,7 @@ bdi{unicode-bidi:isolate}
       <h2>העלאת שני הלוחות</h2>
       <p class="hint">בוחרים את הקובץ של לוח השמירות, של לוח המטבחים, או את שניהם יחד: PDF כמו שמגיע מהרס"ר, או צילום. המערכת מזהה את התאים הוורודים ("קשר"), ואתה מסמן אילו מהתאים הירוקים הם "נגד קשר". הקובץ נקרא כאן בדפדפן ולא נשלח לשום מקום.</p>
       <p class="hint">⚠ הקובץ צריך להתחיל ולהסתיים באותם תאריכים כמו הלוח שלמעלה.</p>
+      <p class="hint">🔄 <b>הרס"ר שלח קבצים חדשים?</b> מעלים אותם כאן, גם אחרי השיבוץ או הפרסום. לפני שמשהו משתנה, המערכת מראה מה השתנה מהלוח הקודם ואילו שיבוצים נפגעים, וממליצה איך להמשיך.</p>
       <input type="file" id="rbFile" accept=".pdf,application/pdf,image/*" multiple>
       <div id="rbOut"></div>
     </div>
@@ -455,36 +456,111 @@ $("rbFile").onchange = async () => {
       READ.warn.push(...L.warn.map(w => `${f.name}: ${w}`));
     } catch (e) { READ.warn.push(`${f.name}: ${e.message || e}`); }
   }
+  try { READ.cmp = await compareRsr(READ); } catch (e) { READ.cmp = null; READ.warn.push("ההשוואה ללוח הקודם נכשלה: " + (e.message || e)); }
   drawRead();
 };
+// ---- "הרס"ר שלח קבצים חדשים?" (24.11): the previous file is no longer relevant. Before applying, what changed in our slots,
+// which assignments fall (from the published table, or else the draft), duties fixed in advance that are gone, and how complicated
+// the change is ("מסובך" = more than 3 assignments move). Two ways on: a fresh run (the fair one), or as few changes as possible.
+const gKeys = G => { const s = new Set(); for (const d in G || {}) for (const p in G[d]) for (const h of G[d][p]) s.add(`${d}|${p}|${h}`); return s; };
+const gLab = k => { const [d, p, h] = k.split("|"); return `${p} ${DOW[dow(d)]} ${dm(d)} ${String(h).padStart(2, "0")}:00`; };
+async function compareRsr(R) {
+  const L = cur.layout, had = counts(L);
+  if (!(R.g && had.g) && !(R.k && had.k)) return null;
+  weekends();                                            // makes sure every weekend has its raw Friday/Saturday counts
+  const C = { addG: [], rmG: [], kCh: [], pinsGone: [], lost: [], need: 0, base: null, baseLab: "", runId: null };
+  if (R.g && had.g) { const o = gKeys(L.g), n = gKeys(R.g); n.forEach(k => { if (!o.has(k)) C.addG.push(k); }); o.forEach(k => { if (!n.has(k)) C.rmG.push(k); }); }
+  if (R.k && had.k) {
+    const raw = d => { const fri = dow(d) === 6 ? addDays(d, -1) : d, w = (L.kw || {})[fri]; return w && [5, 6].includes(dow(d)) ? (dow(d) === 5 ? w.f : w.s) : (L.k[d] || 0); };
+    for (const d of days(cur.start_date, cur.end_date)) { const a = raw(d), b = R.k[d] || 0; if (a !== b) C.kCh.push({ d, a, b }); }
+  }
+  const [pub, rn, co, so] = await Promise.all([
+    sb.from("published_latest").select("assign").eq("board_id", cur.id).maybeSingle(),
+    sb.from("runs").select("id,result").eq("board_id", cur.id).eq("status", "done").order("created_at", { ascending: false }).limit(1),
+    sb.from("constraints").select("soldier_id,slot").eq("kind", "pin"), sb.from("soldiers").select("id,data")]);
+  const nm = Object.fromEntries((so.data || []).map(x => [x.id, x.data.n])), run = (rn.data || [])[0];
+  C.runId = run ? run.id : null;
+  if (pub.data) { C.base = pub.data.assign; C.baseLab = "טבלה שפורסמה"; }
+  else if (L.draft && L.draft.assign) { C.base = L.draft.assign; C.baseLab = "טיוטת השיבוץ"; }
+  else if (run && run.result) { C.base = run.result.assign; C.baseLab = "שיבוץ האחרון"; }
+  const rmG = new Set(C.rmG), kOff = Object.fromEntries(C.kCh.filter(x => x.b < x.a).map(x => [x.d, x.a - x.b]));
+  if (C.base) {
+    for (const a of C.base) if (a.k === "g" && a.who && rmG.has(`${a.date}|${a.pos}|${a.h}`)) C.lost.push(a);
+    for (const [d, n] of Object.entries(kOff)) C.lost.push(...C.base.filter(a => a.k === "k" && a.who && (a.d1 === d || a.d2 === d)).slice(-n));
+    C.need = C.addG.length + C.kCh.filter(x => x.b > x.a).reduce((s, x) => s + x.b - x.a, 0);
+  }
+  for (const c of co.data || []) { const q = c.slot || {};
+    if ((q.k === "g" && rmG.has(`${q.date}|${q.pos}|${q.h}`)) || (q.k === "k" && R.k && !(R.k[q.d1] || 0) && L.k[q.d1]))
+      C.pinsGone.push(`${nm[c.soldier_id] || "?"} · ${q.k === "g" ? gLab(`${q.date}|${q.pos}|${q.h}`) : `מטבח ${dm(q.d1)}`}`); }
+  C.moved = C.lost.length + C.need;
+  return C;
+}
 function drawRead() {
   const R = READ, ds = days(cur.start_date, cur.end_date); if (!R) { $("rbOut").innerHTML = ""; return; }
   const nG = R.g ? Object.values(R.g).reduce((s, p) => s + Object.values(p).reduce((a, h) => a + h.length, 0), 0) : 0;
-  const nK = R.k ? Object.values(R.k).reduce((a, b) => a + b, 0) : 0;
+  const nK = R.k ? Object.values(R.k).reduce((a, b) => a + b, 0) : 0, C = R.cmp;
+  const same = C && !C.addG.length && !C.rmG.length && !C.kCh.length, two = C && C.base && C.runId && !same, rec = two && C.moved > 3 ? "fresh" : "min";
+  const cmp = !C ? "" : same ? '<div class="msg ok">✓ הלוח החדש זהה ללוח הקודם בכל המשבצות של הפלוגה. השיבוץ לא צריך להשתנות.</div>'
+    : `<div class="card" style="background:#fffbe6"><h3>הרס"ר שלח קבצים חדשים: מה השתנה מהלוח הקודם</h3>
+      <ul class="mon">${C.addG.map(k => `<li><span>🟢 משבצת חדשה: ${gLab(k)}</span></li>`).join("")}${C.rmG.map(k => `<li><span>🔴 משבצת שבוטלה: ${gLab(k)}</span></li>`).join("")}
+        ${C.kCh.map(x => `<li><span>${x.b > x.a ? "🟢" : "🔴"} מטבח ${DOW[dow(x.d)]} ${dm(x.d)}: ${x.a === 1 ? "עמדה אחת" : `${x.a} עמדות`} ← ${x.b === 1 ? "עמדה אחת" : x.b ? `${x.b} עמדות` : "אין"}</span></li>`).join("")}</ul>
+      ${C.pinsGone.length ? `<div class="msg warn">⚠ תורנויות שנקבעו מראש בטלו, כי המשבצת לא קיימת בלוח החדש: ${C.pinsGone.map(esc).join(" · ")}. אם צריך, קובעים אחרות במסך "אילוצי חיילים".</div>` : ""}
+      ${C.base ? `<p>ב${C.baseLab}: ${C.lost.length ? `${C.lost.length === 1 ? "שיבוץ אחד נופל" : `${C.lost.length} שיבוצים נופלים`} (${C.lost.map(a => `${esc(a.who)}: ${esc(slotPlain(a))}`).join(" · ")})` : "אף שיבוץ לא נופל"}${C.need ? `, ו${C.need === 1 ? "משבצת חדשה אחת צריכה" : `-${C.need} משבצות חדשות צריכות`} חייל` : ""}.
+        ${C.moved === 1 ? "שינוי אחד" : `${C.moved} שינויים`}: ${C.moved > 3 ? "<b>שינוי מסובך</b> (מעל 3). ההמלצה: שיבוץ מחדש." : "שינוי קטן. ההמלצה: כמה שפחות שינויים."}</p>` : ""}</div>`;
   $("rbOut").innerHTML = `${R.warn.map(w => `<div class="msg bad">${esc(w)}</div>`).join("")}
     ${R.g ? `<p>לוח שמירות: זוהו <b>${nG}</b> תאי "קשר" (ורוד), ${dm(ds[0])}–${dm(ds[ds.length - 1])}.</p>` : ""}
     ${R.green.length || R.amb.length ? `<p>${R.green.length ? `${R.green.length} תאים ירוקים ("נגד")` : ""}${R.green.length && R.amb.length ? " ו-" : ""}${R.amb.length ? `${R.amb.length} תאים לא ברורים` : ""}: מחליטים עליהם בשלב 2 (חריגות).</p>` : ""}
     ${R.k ? `<p>לוח מטבחים: זוהו <b>${nK}</b> מטבחים. מה עושים בכל סופ"ש (מטבח אחד או פיצול) מחליטים בשלב 4.</p>` : ""}
-    ${R.g || R.k ? `<p class="hint">"החל" מחליף את מה שמסומן כרגע בלוח${R.g && R.k ? "ות" : R.g ? " השמירות" : " המטבחים"}. אחר כך כדאי להשוות לקובץ בעין, ואפשר לתקן כל תא בלחיצה.</p>
-      <div class="row"><button id="rbApply">החל על הלוח</button><button class="ghost" id="rbNo">ביטול</button></div>` : ""}`;
+    ${cmp}
+    ${!(R.g || R.k) ? "" : two ? `<div class="row"><button id="rbFresh" class="${rec === "fresh" ? "" : "ghost"}">שיבוץ מחדש (ההוגן)${rec === "fresh" ? " · מומלץ" : ""}</button><button id="rbMin" class="${rec === "min" ? "" : "ghost"}">כמה שפחות שינויים${rec === "min" ? " · מומלץ" : ""}</button><button class="ghost" id="rbNo">ביטול</button></div>
+      <p class="hint"><b>שיבוץ מחדש:</b> הלוח מתעדכן, החלטות החריגות והסופ"ש מתאפסות, עוברים שוב על השלבים ומפעילים את המנוע. <b>כמה שפחות שינויים:</b> מי שכבר שובץ נשאר במקומו. המשבצות החדשות מסומנות באדום במסך הפרסום, עם הצעות למחליף, ואת השאר אפשר לערוך ידנית.</p>`
+    : `<p class="hint">"החל" מחליף את מה שמסומן כרגע בלוח${R.g && R.k ? "ות" : R.g ? " השמירות" : " המטבחים"}. אחר כך כדאי להשוות לקובץ בעין, ואפשר לתקן כל תא בלחיצה.</p>
+      <div class="row"><button id="rbApply">החל על הלוח</button><button class="ghost" id="rbNo">ביטול</button></div>`}`;
   if ($("rbNo")) $("rbNo").onclick = () => { READ = null; $("rbFile").value = ""; drawRead(); };
-  if ($("rbApply")) $("rbApply").onclick = () => {
-    const L = cur.layout;
-    L.src ||= {};
-    if (R.g) { L.g = JSON.parse(JSON.stringify(R.g)); L.n = {}; L.nn = {}; L.greens = R.green.map(({ d, pos, h }) => ({ d, pos, h }));
-      R.green.forEach(g => CROPS[cellKey({ k: "g", ...g })] = g.img);
-      L.src.g = { name: R.names.g, n: Object.values(R.g).reduce((s, p) => s + Object.values(p).reduce((a, h) => a + h.length, 0), 0), green: R.green.length }; }
-    // unclear cells of a board that was read again are replaced
-    L.ex = (L.ex || []).filter(x => !(R.g && x.k === "g") && !(R.k && x.k === "k")).concat(R.amb.map(({ k, d, pos, h, col, of }) => ({ k, d, pos, h, col, of, dec: null })));
-    R.amb.forEach(x => CROPS[cellKey(x)] = x.img);
-    if (R.k) { L.k = { ...R.k }; L.fs = []; L.kw = {};
-      for (const d of ds) if (dow(d) === 5 && d < cur.end_date) { const sat = addDays(d, 1), f = L.k[d] || 0, s2 = L.k[sat] || 0;
-        L.kw[d] = { f, s: s2, dec: f && s2 ? (f === s2 ? "one" : null) : "none" };
-        if (L.kw[d].dec === "one") { L.fs.push(d); L.k[d] = Math.max(f, s2); delete L.k[sat]; } }
-      L.src.k = { name: R.names.k, n: Object.values(R.k).reduce((a, b) => a + b, 0) }; }
-    tidy(); READ = null; $("rbFile").value = ""; $("rbOut").innerHTML = '<div class="msg" style="background:#e0f2e3;color:#14532d">הוחל ✓</div>';
-    tab = (L.greens || []).length || L.ex.length ? "x" : "w"; draw(); save(); scrollTo(0, 0);
-  };
+  if ($("rbApply")) $("rbApply").onclick = () => applyRead("fresh");
+  if ($("rbFresh")) $("rbFresh").onclick = () => applyRead("fresh");
+  if ($("rbMin")) $("rbMin").onclick = () => applyRead("min");
+}
+// "fresh": the board is replaced and its decisions start over. "min": the decisions that still fit are kept (green "נגד קשר" cells
+// and their names, unclear cells, weekends with the same counts), and a new draft keeps everyone who still has a slot.
+function applyRead(mode) {
+  const R = READ, L = cur.layout, C = R.cmp, ds = days(cur.start_date, cur.end_date), keep = mode === "min";
+  const oldN = L.n || {}, oldNN = L.nn || {}, oldEx = Object.fromEntries((L.ex || []).map(x => [cellKey(x), x.dec])), oldKw = L.kw || {};
+  L.src ||= {};
+  if (R.g) { L.g = JSON.parse(JSON.stringify(R.g)); L.n = {}; L.nn = {}; L.greens = R.green.map(({ d, pos, h }) => ({ d, pos, h }));
+    if (keep) for (const g of L.greens) if (((oldN[g.d] || {})[g.pos] || []).includes(g.h)) { ((L.n[g.d] ||= {})[g.pos] ||= []).push(g.h); const k = ngKey(g.d, g.pos, g.h); if (oldNN[k]) L.nn[k] = oldNN[k]; }
+    R.green.forEach(g => CROPS[cellKey({ k: "g", ...g })] = g.img);
+    L.src.g = { name: R.names.g, n: Object.values(R.g).reduce((s, p) => s + Object.values(p).reduce((a, h) => a + h.length, 0), 0), green: R.green.length }; }
+  // unclear cells of a board that was read again are replaced
+  L.ex = (L.ex || []).filter(x => !(R.g && x.k === "g") && !(R.k && x.k === "k")).concat(R.amb.map(({ k, d, pos, h, col, of }) => ({ k, d, pos, h, col, of, dec: keep ? oldEx[cellKey({ k, d, pos, h, col })] || null : null })));
+  if (keep) for (const x of L.ex) if (x.dec === "ours") { if (x.k === "g") { const q = ((L.g[x.d] ||= {})[x.pos] ||= []); if (!q.includes(x.h)) q.push(x.h); } else if (R.k) R.k[x.d] = (R.k[x.d] || 0) + 1; }
+  R.amb.forEach(x => CROPS[cellKey(x)] = x.img);
+  if (R.k) { L.k = { ...R.k }; L.fs = []; L.kw = {};
+    for (const d of ds) if (dow(d) === 5 && d < cur.end_date) { const sat = addDays(d, 1), f = L.k[d] || 0, s2 = L.k[sat] || 0, o = oldKw[d];
+      L.kw[d] = { f, s: s2, dec: f && s2 ? (keep && o && o.f === f && o.s === s2 && o.dec ? o.dec : f === s2 ? "one" : null) : "none" };
+      if (L.kw[d].dec === "one") { L.fs.push(d); L.k[d] = Math.max(f, s2); delete L.k[sat]; } }
+    L.src.k = { name: R.names.k, n: Object.values(R.k).reduce((a, b) => a + b, 0) }; }
+  tidy();
+  if (C && C.base && C.runId && mode === "min") {
+    L.draft = { run: C.runId, assign: minimalDraft(C.base), fixes: [], rsr: { at: new Date().toISOString(), addG: C.addG, rmG: C.rmG, kCh: C.kCh,
+      lost: C.lost.map(a => `${a.who}: ${slotPlain(a)}`), pinsGone: C.pinsGone } };
+  } else if (C && !(C && !C.addG.length && !C.rmG.length && !C.kCh.length)) L.draft = null;   // the old draft no longer fits the board
+  READ = null; $("rbFile").value = ""; shown = null; $("runView").innerHTML = "";
+  $("rbOut").innerHTML = '<div class="msg" style="background:#e0f2e3;color:#14532d">הוחל ✓</div>';
+  const openX = (L.ex || []).filter(x => !x.dec).length;
+  tab = mode === "min" ? (openX ? "x" : "s") : (L.greens || []).length || L.ex.length ? "x" : "w";
+  draw(); save(); scrollTo(0, 0);
+  if (mode === "min" && openX) $("xBody").insertAdjacentHTML("afterbegin", `<div class="msg warn">בלוח החדש יש ${openX} תאים לא ברורים חדשים. מחליטים עליהם, ואז ממשיכים ל"שיבוץ ופרסום" לתיקון השיבוץ.</div>`);
+}
+// the new draft for "כמה שפחות שינויים": the slots of the new board; whoever had the same slot keeps it, a new slot is empty
+function minimalDraft(base) {
+  const L = cur.layout, A = [], used = new Set(), fs = new Set(L.fs || []);
+  for (const d of Object.keys(L.g).sort()) for (const p of POS) for (const h of (L.g[d][p] || [])) {
+    const o = base.find(a => a.k === "g" && a.date === d && a.pos === p && +a.h === +h);
+    A.push(o ? clone(o) : { k: "g", pos: p, date: d, h: +h, who: null }); }
+  for (const d of Object.keys(L.k).sort()) { const d2 = fs.has(d) ? addDays(d, 1) : d, olds = base.filter(a => a.k === "k" && a.d1 === d);
+    for (let i = 0; i < L.k[d]; i++) { const o = olds.find(a => !used.has(a)); if (o) { used.add(o); A.push({ ...clone(o), d2 }); } else A.push({ k: "k", d1: d, d2, who: null }); } }
+  return A;
 }
 
 // ---- "אילוצי החודש" (19.11): everything that applies inside this board's dates, in one list before the run.
@@ -712,7 +788,15 @@ async function showRun(r) {
   PUB = { r, A: D.assign, fixes: D.fixes, SOL, byName: n => SOL.find(x => x.n === n), rules: makeRules({ SOL, CON: c.data || [], SET: SET || await getSettings(), FAIR }), fair: f.data || [] };
   drawPub();
 }
-function saveDraft() { cur.layout.draft = { run: PUB.r.id, assign: PUB.A, fixes: PUB.fixes }; save(); }
+function saveDraft() { const o = cur.layout.draft; cur.layout.draft = { run: PUB.r.id, assign: PUB.A, fixes: PUB.fixes, ...(o && o.run === PUB.r.id && o.rsr ? { rsr: o.rsr } : {}) }; save(); }
+// after "כמה שפחות שינויים": what the new files from the רס"ר changed, above the check list
+function rsrNote() {
+  const D = cur.layout.draft; if (!D || D.run !== PUB.r.id || !D.rsr) return "";
+  const X = D.rsr, k = X.kCh.map(x => `מטבח ${dm(x.d)}: ${x.a} ← ${x.b}`);
+  return `<div class="msg warn"><b>לוח מתוקן מהרס"ר (${hm(X.at)}), כמה שפחות שינויים:</b> מי שכבר שובץ נשאר. משבצות חדשות מופיעות למטה כ"בלי שם", עם "עבור לתיקון".
+    ${X.addG.length ? `<br>🟢 נוספו: ${X.addG.map(gLab).join(" · ")}` : ""}${X.rmG.length ? `<br>🔴 בוטלו: ${X.rmG.map(gLab).join(" · ")}` : ""}${k.length ? `<br>🍳 ${k.join(" · ")}` : ""}
+    ${X.lost.length ? `<br>שיבוצים שנפלו: ${X.lost.map(esc).join(" · ")}` : ""}${X.pinsGone.length ? `<br>תורנויות שנקבעו מראש ובטלו: ${X.pinsGone.map(esc).join(" · ")}` : ""}</div>`;
+}
 // counts per soldier in the draft (for the warnings and for closing the board)
 function draftCounts() {
   return PUB.r.result.counts.map(c => ({ ...c, g: PUB.A.filter(a => a.k === "g" && a.who === c.n).length, k: PUB.A.filter(a => a.k === "k" && a.who === c.n).length }));
@@ -737,6 +821,7 @@ function drawPub() {
   const row = (it, sev) => `<li><span>${sev ? "⛔" : "⚠"} ${esc(it.txt)}</span><button class="link" data-fix="${esc(JSON.stringify(it))}">עבור לתיקון</button></li>`;
   let h = `<div class="card"><h2>בדיקה לפני פרסום · שיבוץ מ-${hm(r.finished_at)}</h2>
     <p class="hint">זו טיוטה. החיילים לא רואים אותה עד "פרסם לכולם". תיקונים כאן נשמרים בטיוטה, ואחרי כל תיקון הבדיקה רצה מחדש.</p>
+    ${rsrNote()}
     ${C.ng.length ? `<div class="msg" style="background:#ffe0b2;color:#7a3e00;font-size:1.02rem">⚠ "נגד קשר" ריק ב-${C.ng.length} משבצות: ${C.ng.map(s => `${dm(s.d)} ${s.p} ${String(s.h).padStart(2, "0")}:00`).join(", ")} <button class="link" data-fix='{"t":"ng"}'>עבור לתיקון</button></div>` : ""}
     ${C.severe.length ? `<div class="msg bad">אזהרות חמורות (${C.severe.length})<ul class="mon">${C.severe.map(x => row(x, 1)).join("")}</ul></div>` : ""}
     ${C.warn.length ? `<div class="msg warn">אזהרות (${C.warn.length})<ul class="mon">${C.warn.map(x => row(x, 0)).join("")}</ul></div>` : ""}
