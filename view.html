@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<script src="./js/display.js?v=20261202b"></script>
+<script src="./js/display.js?v=20261202c"></script>
 <title>טבלת תורנויות</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
 <style>
@@ -98,7 +98,7 @@ bdi{unicode-bidi:isolate}
 </script>
 
 <script type="module">
-import { sb, SUPABASE_URL, SUPABASE_KEY } from "./js/sb.js?v=20261202b";
+import { sb, SUPABASE_URL, SUPABASE_KEY } from "./js/sb.js?v=20261202c";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const HOURS = [8, 12, 16, 20, 0, 4], POS = ["ש.ג", "מחפה"], DOW = ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", "ש'"], DAYN = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
@@ -146,7 +146,7 @@ function drawMine() {
     : `<span>מטבח</span><span>${d.d2 && d.d2 !== d.date ? `שישי–שבת (סופ"ש) ${dm(d.date)}–${dm(d.d2)}` : `${DAYN[dow(d.date)]} ${dm(d.date)}`}</span>`;
   const li = d => `<li class="${d === next ? "next" : d.t < nowT ? "past" : ""}" data-go="${d.k}|${d.date}|${d.pos || ""}|${d.h ?? ""}">${line(d)}${d === next ? " · הבאה" : ""}</li>`;
   $("mine").innerHTML = `<div class="card"><h2>התורנויות של ${esc(who)}: ${g.length} שמירות${g.length ? ` (${["ש.ג", "מחפה"].map(p => `${p} ${g.filter(x => x.pos === p).length}`).join(", ")})` : ""} · ${k.length} מטבחים</h2>
-    ${L.length ? `<ul>${L.filter(d => d.t >= nowT).map(li).join("")}</ul>${past.length ? `<button class="link" id="pastBtn">הצג ${past.length} תורנויות שכבר עברו</button><ul id="pastList" hidden>${past.map(li).join("")}</ul>` : ""}` : '<p class="hint">אין תורנויות בטבלה הזו.</p>'}</div>`;
+    ${L.length ? `<ul>${L.filter(d => d.t >= nowT).map(li).join("")}</ul>${past.length ? `<button class="link" id="pastBtn">${past.length === 1 ? "הצג תורנות אחת שכבר עברה" : `הצג ${past.length} תורנויות שכבר עברו`}</button><ul id="pastList" hidden>${past.map(li).join("")}</ul>` : ""}` : '<p class="hint">אין תורנויות בטבלה הזו.</p>'}</div>`;
   const pb = $("pastBtn"); if (pb) pb.onclick = () => { $("pastList").hidden = !$("pastList").hidden; };
   $("mine").querySelector(".card").insertAdjacentHTML("beforeend", `<div style="margin-top:10px"><button id="calBtn" style="font:inherit;font-weight:700;border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer;border:1px solid var(--accent,#4a86e8);background:var(--accent,#4a86e8);color:#fff">📅 ${calKeys()[who] ? "היומן שלי" : "הוסף ליומן שלי"}</button></div><p class="hint">יומן בשם "תורנויות" שמתעדכן לבד מכל טבלה שמתפרסמת.</p>`);
   $("calBtn").onclick = calOpen;

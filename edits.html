@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<script src="./js/display.js?v=20261202b"></script>
+<script src="./js/display.js?v=20261202c"></script>
 <title>עריכות חריגות – טבלת תורנויות</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
 <style>
@@ -173,8 +173,8 @@ bdi{unicode-bidi:isolate}
 <datalist id="hours"><option value="08:00"><option value="12:00"><option value="16:00"><option value="20:00"><option value="00:00"><option value="04:00"></datalist>
 
 <script type="module">
-import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261202b";
-import { fairnessSnapshot } from "./js/fairsnap.js?v=20261202b";
+import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261202c";
+import { fairnessSnapshot } from "./js/fairsnap.js?v=20261202c";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const status = (cls, t) => { $("sync").className = "sync " + cls; $("sync").textContent = t; };
@@ -567,7 +567,7 @@ async function savePending(ed) {
 // approving a pending change later: its slots must still hold who they held when it was entered
 function approvePending(e) {
   const miss = e.changes.filter(c => !c.add && !pub.assign.some(b => sameSlot(b, c.slot) && b.who === c.from && !b.cancelled));
-  if (miss.length) { $("preview").innerHTML = `<div class="msg bad">אי אפשר לאשר: ${miss.length} מהמשבצות השתנו מאז שהשינוי נרשם (${miss.map(c => slotTxt(c.slot)).join(", ")}). מחק אותו והזן מחדש.</div>`; return; }
+  if (miss.length) { $("preview").innerHTML = `<div class="msg bad">אי אפשר לאשר: ${miss.length === 1 ? "משבצת אחת השתנתה" : `${miss.length} מהמשבצות השתנו`} מאז שהשינוי נרשם (${miss.map(c => slotTxt(c.slot)).join(", ")}). מחק אותו והזן מחדש.</div>`; return; }
   preview({ kind: kindOfEdit(e), who: e.who, reason: e.reason, note: e.note, changes: e.changes, pendingId: e.id });
 }
 // write the fairness changes, the debts, a new published version, and the log row (or mark a reverted one)
@@ -585,7 +585,7 @@ async function commit(ed, after, fx, revertOf) {
   else for (const c of ed.changes.filter(c => c.fair === "debt" && c.to && (c.debtor || c.from))) {
     const debtor = c.debtor || c.from;
     await sb.from("fairness_events").insert({ kind: "debt", soldier_id: byName(debtor)?.id, other_id: byName(c.to)?.id, who: debtor, other_who: c.to, type: c.slot.k, amount: 1,
-      note: `${ed.reason || "שינוי"} · ${plain(c.slot)}`, data: { nums: true, edit: true, edit_id: editId } }); }
+      note: `${ed.reason || "שינוי"} · ${plain(c.slot)}`, data: { nums: true, edit: true, edit_id: editId, sh: [c.slot.k === "g" ? `g|${c.slot.date}|${c.slot.pos}|${c.slot.h}` : `k|${c.slot.d1}`] } }); }
   const fairness = await fairnessSnapshot(sb);
   const { data: np, error: pe } = await sb.from("publications").insert({ board_id: pub.board_id, title: pub.title, start_date: pub.start_date, end_date: pub.end_date,
     assign: after, nogad: pub.nogad || {}, fairness }).select("*").single();
@@ -656,7 +656,7 @@ function drawHist() {
     const prev = HIST[i + 1], ed = EDITS.find(e => e.publication_id === p.id), n = prev ? vdiff(prev.assign, p.assign).length : 0;
     const what = ed ? `עריכה: ${K[ed.kind] || ed.kind}${ed.who ? " · " + esc(ed.who) : ""}${ed.reverted_at ? " (בוטלה אחר כך)" : ""}`
       : !prev ? "פרסום ראשון" : !n && JSON.stringify(prev.nogad) !== JSON.stringify(p.nogad) ? "עדכון שמות נגד קשר" : !n ? "פרסום חוזר בלי שינוי במשבצות" : "ביטול שינוי, פרסום חדש או חזרה לגרסה";
-    return `<li><b>${what}</b> · <span class="hint">${when(p.published_at)}${p.published_by ? " · " + esc(p.published_by) : ""}${prev ? ` · ${n} משבצות השתנו` : ""}</span>
+    return `<li><b>${what}</b> · <span class="hint">${when(p.published_at)}${p.published_by ? " · " + esc(p.published_by) : ""}${prev ? ` · ${n === 1 ? "משבצת אחת השתנתה" : `${n} משבצות השתנו`}` : ""}</span>
       ${i === 0 ? ' <span class="tag" style="background:#e0f2e3;color:#14532d;border-radius:4px;padding:0 6px;font-size:.78rem;font-weight:700">בקישור עכשיו</span>' : ` <button class="link" data-hv="${p.id}">הצג</button> <button class="link" data-hb="${p.id}">החזר את הגרסה הזו</button>`}</li>`;
   }).join("") || '<li class="hint">אין פרסומים ללוח הזה.</li>';
   $("hist").querySelectorAll("[data-hv]").forEach(b => b.onclick = () => showVersion(HIST.find(p => p.id === b.dataset.hv)));

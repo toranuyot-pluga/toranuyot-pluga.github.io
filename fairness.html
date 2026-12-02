@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<script src="./js/display.js?v=20261202b"></script>
+<script src="./js/display.js?v=20261202c"></script>
 <title>טבלת צדק – טבלת תורנויות</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
 <style>
@@ -89,8 +89,8 @@ bdi{unicode-bidi:isolate}
 <div id="host"></div>
 
 <script type="module">
-import { sb, requireEditor } from "./js/sb.js?v=20261202b";
-import { eventLine, dutyTxt } from "./js/fairsnap.js?v=20261202b";
+import { sb, requireEditor } from "./js/sb.js?v=20261202c";
+import { eventLine, dutyTxt } from "./js/fairsnap.js?v=20261202c";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const status = (cls, t) => { $("sync").className = "sync " + cls; $("sync").textContent = t; };
@@ -568,7 +568,7 @@ function drawSwaps() {
 // click on a name (18.11): the explanation, the notes, and editing
 function explain(id) {
   const x = SOL.find(s => s.id === id), f = F[id] || {}, d = doneOf(x), open = EV.filter(e => e.kind === "debt" && !e.closed_at);
-  const lines = EV.filter(e => (e.soldier_id === id || e.other_id === id) && !(e.kind === "debt" && (e.data || {}).manual)).map(e => `${hm(e.at)} · ${esc(eventLine(e, name))}${e.note && e.kind === "edit" ? ` · 🔒 ${esc(e.note)}` : e.note && e.kind === "debt" ? ` · ${esc(e.note)}` : ""}`).filter(t => !/· $/.test(t));
+  const lines = EV.filter(e => (e.soldier_id === id || e.other_id === id) && !(e.kind === "debt" && (e.data || {}).manual)).map(e => `${hm(e.at)} · ${esc(eventLine(e, name, id => (SOL.find(x => x.id === id) || {}).g))}${e.note && e.kind === "edit" ? ` · 🔒 ${esc(e.note)}` : e.note && e.kind === "debt" ? ` · ${esc(e.note)}` : ""}`).filter(t => !/· $/.test(t));
   const tmp = (x.tmp || []).filter(t => t.k === "exK" || t.k === "exG").map(t => `${t.k === "exK" ? (x.g === "f" ? "פטורה" : "פטור") + " זמנית ממטבחים" : (x.g === "f" ? "פטורה" : "פטור") + " זמנית משמירות"} מ-${dm(t.from)}${t.to ? ` עד ${dm(t.to)}` : ""}`);
   sheet(`<div class="row" style="justify-content:space-between"><h2>${esc(x.n)} · ${esc(x.d || "")}</h2><button class="link" id="x">סגור</button></div>
     <p>שמירות ${sc(f.bal_g || 0)}${f.under_g ? ' <span class="tag">חסר</span>' : ""} · מטבחים ${x.exK ? `<b>${x.g === "f" ? "פטורה" : "פטור"}</b>` : sc(f.bal_k || 0)}${f.under_k ? ' <span class="tag">חסר</span>' : ""}${f.cancelled_mh ? ` · מחפה בוטל: ${f.cancelled_mh}` : ""}</p>
