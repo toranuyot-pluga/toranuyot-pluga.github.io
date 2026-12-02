@@ -258,10 +258,16 @@ function dept(x, a, assign) {
   const onCall = mates.filter(m => !away(m, s, e, false) && !busy(m)).length;
   return { overlap, onCall };
 }
+// the edge of the neighbouring published tables (2.12): 8 days before and after, so rest and kitchen rules hold across the border
+function edge() {
+  if (!pub) return []; const lo = addDays(pub.start_date, -8), hi = addDays(pub.end_date, 8);
+  return PUBS.filter(p => p.board_id !== pub.board_id).flatMap(p => p.assign || [])
+    .filter(b => b.who && !b.cancelled && days(b).some(d => (d >= lo && d < pub.start_date) || (d > pub.end_date && d <= hi)));
+}
 function candidates(a, assign, skip) {
-  const t = a.k === "g" ? "bal_g" : "bal_k", [s] = span(a);
+  const t = a.k === "g" ? "bal_g" : "bal_k", [s] = span(a), ctx = assign.concat(edge());
   return SOL.filter(x => !x.off && x.n !== skip).map(x => {
-    const w = why(x, a, assign), mine = assign.filter(b => b.who === x.n);
+    const w = why(x, a, ctx), mine = assign.filter(b => b.who === x.n);
     return { x, w, bal: (FAIR[x.id] || {})[t] || 0, near: mine.filter(b => Math.abs(span(b)[0] - s) <= 4 * DAY).length, total: mine.length, dp: dept(x, a, assign) };
   });
 }
