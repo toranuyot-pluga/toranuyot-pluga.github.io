@@ -552,7 +552,7 @@ function drawManual() {
 const pendFor = n => PEND.filter(e => e.who === n || (e.changes || []).some(c => c.to === n || c.from === n || c.debtor === n));
 function drawPending() {
   $("pendBox").innerHTML = PEND.length ? `<div class="card"><h2>שינויים שממתינים לאישור (${PEND.length})</h2><p class="hint">עוד לא בוצעו ולא נספרים במספרים. אחרי האישור טבלת הצדק מתעדכנת במלואה.</p>
-    <ul class="log">${PEND.map(e => { const D = { absence: "היעדרות", cancel_mh: "ביטול מחפה", manual: "שינוי ידני", swap: "החלפה", extra: "תורנות נוספת" }[e.kind.replace(/^pending:/, "")] || "";
+    <ul class="log">${PEND.map(e => { const D = { absence: "היעדרות", cancel_mh: "ביטול מחפה", manual: "שינוי ידני", swap: "החלפה", extra: "תורנות נוספת", table: "עריכה בטבלה" }[e.kind.replace(/^pending:/, "")] || "";
       return `<li><b>${D}</b>${e.who ? ` · ${esc(e.who)}` : ""}${e.reason ? ` · ${esc(e.reason)}` : ""}: ${(e.changes || []).map(c => `${esc(c.from || "ריק")} ← ${esc(c.to || "ריק")}${c.fair === "debt" && c.to ? ` (אם יאושר: ${esc(c.debtor || c.from)} ${ow((byName(c.debtor || c.from) || {}).id)} ל${esc(c.to)})` : ""}`).join(", ")} <a href="edits.html">לאישור במסך העריכות ←</a></li>`; }).join("")}</ul></div>` : "";
 }
 // "החלפות החודש" (18.11): every swap, in one table; each one is also in the explanation of both soldiers

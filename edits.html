@@ -154,7 +154,9 @@ bdi{unicode-bidi:isolate}
 
     <!-- click a duty in the table (24.11): opens a manual change on it -->
     <div class="card" data-p="tbl" hidden>
-      <p class="hint">לוחצים על תורנות בטבלה, ונפתח עליה "שינוי ידני".</p>
+      <p class="hint">✎ עריכת הטבלה: לוחצים על תורנות וכותבים מי במקום, או "⇄ החלפה" ואז שתי תורנויות. השינויים מסומנים רק לך, ומתפרסמים יחד ב"אשר ופרסם" (24.11).</p>
+      <div class="row"><button class="tab" id="tSwap" aria-pressed="false">⇄ החלפה בין שני חיילים</button></div>
+      <div id="tEd"></div><div id="tDraft"></div>
       <div class="tabs"><button class="tab" data-v="g" aria-pressed="true">שמירות</button><button class="tab" data-v="k" aria-pressed="false">מטבחים</button></div>
       <div id="tOut" class="tw"></div>
     </div>
@@ -425,23 +427,87 @@ $("xFind").onclick = () => {
 };
 
 // ---- the table: click a duty to change it ----
+// ---- "✎ עריכת הטבלה" (5.3, 23–24.11): click a duty and write who instead, a reason, a note and what happens in the fairness
+// table (debt by default, credit only, or no change); "⇄ החלפה בין שני חיילים"; the changes collect in "ממתינים לאישור" (only the
+// editor sees them, marked) and go out together with "אשר ופרסם". Only warnings, except what is physically impossible (24.11).
+let TD = [], swapA = null;
+const tdKey = () => `tdraft:${pub.board_id}`;
+const tdLoad = () => { try { TD = JSON.parse(localStorage.getItem(tdKey()) || "[]"); } catch { TD = []; } };
+const tdSave = () => { try { localStorage.setItem(tdKey(), JSON.stringify(TD)); } catch {} };
+const effAssign = () => applyTo(pub.assign, { changes: TD });
 function drawTable() {
-  if (!pub) return; const ds = []; for (let d = pub.start_date; d <= pub.end_date; d = addDays(d, 1)) ds.push(d);
+  if (!pub) return; tdLoad(); const ds = []; for (let d = pub.start_date; d <= pub.end_date; d = addDays(d, 1)) ds.push(d);
+  const A = effAssign(), old = {}; TD.forEach(c => { const k = slotKey(c.slot); if (!(k in old)) old[k] = c.from; });
+  const cell = (a, i) => { const k = slotKey(a), ch = k in old && old[k] !== a.who, sel = swapA === i;
+    return `<td class="c${ch ? " chg" : ""}" data-a="${i}" style="${sel ? "outline:3px solid var(--accent);outline-offset:-3px" : ""}">${a.cancelled ? '<span style="font-weight:400">בוטל</span>' : `${ch ? `<s>${esc(old[k] || "ריק")}</s> <b>${esc(a.who || "ריק")}</b>` : esc(a.who || "ריק")}`}</td>`; };
+  let h;
   if (tview === "g") {
-    const G = {}; pub.assign.forEach((a, i) => { if (a.k === "g") ((G[a.date] ||= {})[a.pos] ||= {})[a.h] = i; });
-    $("tOut").innerHTML = `<table class="tgrid"><colgroup><col style="width:44px"><col style="width:30px"><col style="width:44px"><col><col><col><col><col><col></colgroup>
+    const G = {}; A.forEach((a, i) => { if (a.k === "g") ((G[a.date] ||= {})[a.pos] ||= {})[a.h] = i; });
+    h = `<table class="tgrid"><colgroup><col style="width:44px"><col style="width:30px"><col style="width:44px"><col><col><col><col><col><col></colgroup>
       <thead><tr><th>תאריך</th><th>יום</th><th></th>${["08–12", "12–16", "16–20", "20–24", "00–04", "04–08"].map(x => `<th><bdi dir="ltr">${x}</bdi></th>`).join("")}</tr></thead><tbody>` +
       ds.map(d => ["ש.ג", "מחפה"].map((p, j) => `<tr class="${j ? "mh" : "sg"}">${j ? "" : `<td class="dt" rowspan="2">${dm(d)}</td><td class="dw" rowspan="2">${DOW[dow(d)]}</td>`}<td class="pos">${p}</td>` +
-        [8, 12, 16, 20, 0, 4].map(h => { const i = G[d] && G[d][p] && G[d][p][h]; const a = i != null ? pub.assign[i] : null;
-          return a ? `<td class="c" data-a="${i}">${a.cancelled ? '<span style="font-weight:400">בוטל</span>' : esc(a.who || "ריק")}</td>` : '<td class="c no"></td>'; }).join("") + "</tr>").join("")).join("") + "</tbody></table>";
+        [8, 12, 16, 20, 0, 4].map(hr => { const i = G[d] && G[d][p] && G[d][p][hr]; return i != null ? cell(A[i], i) : '<td class="c no"></td>'; }).join("") + "</tr>").join("")).join("") + "</tbody></table>";
   } else {
-    const K = {}; pub.assign.forEach((a, i) => { if (a.k === "k") (K[a.d1] ||= []).push(i); });
-    $("tOut").innerHTML = `<table><thead><tr><th>תאריך</th><th>תורנים (לחיצה לשינוי)</th></tr></thead><tbody>${Object.keys(K).sort().map(d => `<tr><td>${DAYN[dow(d)]} ${dm(d)}</td><td>${K[d].map(i => `<button class="link" data-a="${i}">${esc(pub.assign[i].who || "ריק")}</button>`).join(" · ")}</td></tr>`).join("")}</tbody></table>`;
+    const K = {}; A.forEach((a, i) => { if (a.k === "k") (K[a.d1] ||= []).push(i); });
+    h = `<table><thead><tr><th>תאריך</th><th colspan="3">תורנים (לחיצה לשינוי)</th></tr></thead><tbody>${Object.keys(K).sort().map(d => `<tr><td>${DAYN[dow(d)]} ${dm(d)}</td>${K[d].map(i => cell(A[i], i)).join("")}</tr>`).join("")}</tbody></table>`;
   }
-  $("tOut").querySelectorAll("[data-a]").forEach(c => c.onclick = () => { const a = pub.assign[+c.dataset.a]; if (a.cancelled) return; setTab("man");
-    $("nD").value = dm(a.date || a.d1); $("nPos").value = a.k === "k" ? "מטבח" : a.pos; $("nH").value = a.k === "g" ? `${hh(a.h)}:00` : ""; manualFor([a]); $("nOut").scrollIntoView({ behavior: "smooth" }); });
+  $("tOut").innerHTML = h;
+  $("tOut").querySelectorAll("[data-a]").forEach(c => c.onclick = () => { const i = +c.dataset.a, a = effAssign()[i]; if (a.cancelled) return;
+    if ($("tSwap").getAttribute("aria-pressed") === "true") return pickSwap(i);
+    tEdit(i); });
+  drawDraft();
+}
+// one duty: who instead, reason, note, fairness
+function tEdit(i) {
+  const A = effAssign(), a = A[i];
+  $("tEd").innerHTML = `<div class="card" style="background:#f8fafc"><h3>${slotTxt(a)} · עכשיו: ${esc(a.who || "ריק")}</h3>
+    <div class="grid"><label>מי במקום (בחירה או הקלדה; ריק = בלי שיבוץ)<input id="teTo" list="names" autocomplete="off"></label>
+      <label>סיבה (בחירה או הקלדה)<input id="teWhy" list="whys" autocomplete="off"></label></div>
+    <label>🔒 הערה לעורכים בלבד (לא חובה)<input id="teNote"></label>
+    <div class="row"><span class="hint">טבלת הצדק:</span><label class="chk"><input type="radio" name="teF" value="debt" checked>חוב</label><label class="chk"><input type="radio" name="teF" value="credit">קרדיט בלבד</label><label class="chk"><input type="radio" name="teF" value="none">בלי שינוי</label></div>
+    <div id="teW"></div><div class="row"><button id="teAdd">הוסף לשינויים</button><button class="ghost" id="teNo">ביטול</button></div></div>`;
+  const warn = () => { const to = $("teTo").value.trim(), out = []; if (!to) { $("teW").innerHTML = '<div class="msg warn">⚠ התורנות תישאר בלי שיבוץ.</div>'; return; }
+    const x = byName(to); if (!x) out.push("השם לא ברשימת החיילים");
+    else { const w = why(x, a, A.map((b, k) => k === i ? { ...b, who: null } : b)); if (w) out.push(w); }
+    if ((a.date || a.d1) < todayIso()) out.push("התורנות כבר עברה");
+    if (CON.some(c => c.kind === "pin" && c.slot && sameSlot({ ...c.slot, h: c.slot.h != null ? +c.slot.h : undefined }, a))) out.push("תורנות שנקבעה מראש");
+    $("teW").innerHTML = out.length ? `<div class="msg ${out.some(t => /בחופשה|^באותו זמן/.test(t)) ? "bad" : "warn"}">⚠ ${out.map(esc).join(" · ")}</div>` : ""; };
+  $("teTo").oninput = warn; warn();
+  $("teNo").onclick = () => $("tEd").innerHTML = "";
+  $("teAdd").onclick = () => { const to = $("teTo").value.trim() || null; if (to && !byName(to)) { $("teW").innerHTML = '<div class="msg bad">השם לא ברשימת החיילים.</div>'; return; }
+    if (to === a.who) { $("tEd").innerHTML = ""; return; }
+    TD.push({ slot: { ...a, who: undefined }, from: a.who || null, to, fair: document.querySelector('input[name="teF"]:checked').value, why: $("teWhy").value.trim() || null, note: $("teNote").value.trim() || null });
+    tdSave(); $("tEd").innerHTML = ""; drawTable(); };
+  $("tEd").scrollIntoView({ block: "nearest" });
+}
+// "⇄ החלפה בין שני חיילים" (24.11): the first duty, then the second; the same kind (ש.ג and מחפה are both guards) → no debt,
+// balances unchanged; different kinds → the editor says what happens in the fairness table
+function pickSwap(i) {
+  if (swapA == null) { swapA = i; $("tEd").innerHTML = '<div class="msg warn">בחר עכשיו את התורנות השנייה להחלפה.</div>'; drawTable(); return; }
+  const A = effAssign(), a = A[swapA], b = A[i]; const ia = swapA; swapA = null;
+  if (ia === i || !a.who || !b.who || a.who === b.who) { $("tEd").innerHTML = '<div class="msg bad">צריך שתי תורנויות של שני חיילים שונים.</div>'; drawTable(); return; }
+  const id = newId(), add = fair => { TD.push({ slot: { ...a, who: undefined }, from: a.who, to: b.who, fair, swap: id }, { slot: { ...b, who: undefined }, from: b.who, to: a.who, fair, swap: id }); tdSave(); $("tEd").innerHTML = ""; $("tSwap").setAttribute("aria-pressed", "false"); drawTable(); };
+  const after = A.map((x, k) => k === ia ? { ...x, who: b.who } : k === i ? { ...x, who: a.who } : x), w = [];
+  for (const [k, n] of [[ia, b.who], [i, a.who]]) { const r = why(byName(n), after[k], after, after[k]); if (r) w.push(`${n} ב${plain(after[k])}: ${r}`); }
+  if (a.k === b.k) { add("none"); if (w.length) $("tEd").innerHTML = `<div class="msg warn">⚠ ${w.map(esc).join(" · ")}</div>`; return; }
+  $("tEd").innerHTML = `<div class="card" style="background:#f8fafc"><h3>⇄ ${esc(a.who)} ↔ ${esc(b.who)}: שמירה במטבח. מה קורה בטבלת הצדק?</h3>
+    ${w.length ? `<div class="msg warn">⚠ ${w.map(esc).join(" · ")}</div>` : ""}
+    <div class="row"><button data-sf="credit">לפי מה שכל אחד ביצע</button><button class="ghost" data-sf="debt">חוב הדדי</button><button class="ghost" data-sf="none">בלי שינוי</button><button class="ghost" id="sfNo">ביטול</button></div></div>`;
+  $("tEd").querySelectorAll("[data-sf]").forEach(x => x.onclick = () => add(x.dataset.sf)); $("sfNo").onclick = () => { $("tEd").innerHTML = ""; drawTable(); };
+}
+// "ממתינים לאישור" and "מה נערך ידנית בטבלה" (24.11), with "בטל שינוי"; "אשר ופרסם" sends them all through the same check and approval
+function drawDraft() {
+  const F = { debt: "חוב", credit: "קרדיט בלבד", none: "בלי שינוי בצדק" };
+  $("tDraft").innerHTML = TD.length ? `<div class="card"><h3>מה נערך ידנית בטבלה · ממתין לאישור (${TD.length})</h3><p class="hint">החיילים לא רואים את זה עד "אשר ופרסם".</p>
+    <ul class="log">${TD.map((c, k) => `<li>${c.swap ? "⇄ " : ""}${slotTxt(c.slot)}: <s>${esc(c.from || "ריק")}</s> ← <b>${esc(c.to || "ריק")}</b> · <span class="hint">${F[c.fair]}${c.why ? ` · ${esc(c.why)}` : ""}${c.note ? ` · 🔒 ${esc(c.note)}` : ""}</span> <button class="link" data-tdu="${k}" style="color:var(--bad)">בטל שינוי</button></li>`).join("")}</ul>
+    <div class="row"><button id="tdGo">אשר ופרסם</button><button class="ghost" id="tdClr">בטל הכול</button></div></div>` : "";
+  $("tDraft").querySelectorAll("[data-tdu]").forEach(b => b.onclick = () => { const c = TD[+b.dataset.tdu]; TD = c.swap ? TD.filter(x => x.swap !== c.swap) : TD.filter((x, k) => k !== +b.dataset.tdu); tdSave(); drawTable(); });
+  if ($("tdClr")) $("tdClr").onclick = () => { TD = []; tdSave(); drawTable(); };
+  if ($("tdGo")) $("tdGo").onclick = () => preview({ kind: "table", who: null, reason: [...new Set(TD.map(c => c.why).filter(Boolean))].join(", ") || null,
+    note: TD.map(c => c.note).filter(Boolean).join(" · ") || null, changes: TD.map(({ why, note, ...c }) => c) });
 }
 
+$("tSwap").onclick = () => { const on = $("tSwap").getAttribute("aria-pressed") !== "true"; $("tSwap").setAttribute("aria-pressed", on); swapA = null; $("tEd").innerHTML = on ? '<div class="msg warn">בחר את התורנות הראשונה להחלפה.</div>' : ""; drawTable(); };
 // ---- preview: before ← after, the fairness table, warnings; then approve and publish ----
 function effects(ed, sign = 1) {
   const m = {}; const add = (n, t, v) => { if (!n || !v) return; m[n] ||= { g: 0, k: 0, mh: 0 }; m[n][t] += v * sign; };
@@ -528,6 +594,7 @@ async function commit(ed, after, fx, revertOf) {
   else if (ed.pendingId) await sb.from("edits").update({ kind: ed.kind, publication_id: np.id, created_at: new Date().toISOString() }).eq("id", editId);
   else await sb.from("edits").insert({ id: editId, board_id: pub.board_id, publication_id: np.id, kind: ed.kind, who: ed.who, reason: ed.reason, note: ed.note, changes: ed.changes });
   PUBS = PUBS.map(p => p.board_id === np.board_id ? np : p); pub = np;
+  if (ed.kind === "table") { TD = []; tdSave(); }
   $("preview").innerHTML = `<div class="msg ok">${revertOf ? "השינוי בוטל ופורסם ✓" : "אושר ופורסם ✓"} החיילים רואים את הטבלה המעודכנת בקישור, וטבלת הצדק עודכנה. <a href="view.html" target="_blank">פתח את מה שהחיילים רואים ←</a></div>`;
   ["aOut", "mOut", "nOut", "sOut", "xOut"].forEach(id => $(id).innerHTML = ""); status("ok", "פורסם ✓"); loadEdits();
 }
@@ -545,7 +612,7 @@ async function revert(e, btn) {
   await commit(back, after, effects(e, -1), e);
 }
 function drawLog() {
-  const K = { absence: "היעדרות", cancel_mh: "ביטול מחפה", manual: "שינוי ידני", swap: "החלפה בין שני חיילים", extra: "תורנות נוספת" };
+  const K = { absence: "היעדרות", cancel_mh: "ביטול מחפה", manual: "שינוי ידני", swap: "החלפה בין שני חיילים", extra: "תורנות נוספת", table: "עריכה בטבלה" };
   const live = EDITS.filter(e => !e.reverted_at);
   const pend = PEND.map(e => `<li style="background:#fff8e1;border-radius:8px;padding:6px"><b>${K[kindOfEdit(e)] || kindOfEdit(e)}</b>${e.who ? ` · ${esc(e.who)}` : ""}${e.reason ? ` · ${esc(e.reason)}` : ""} · <span class="tag" style="background:#fff1cc;color:#633900;border-radius:4px;padding:0 6px">ממתין לאישור · עוד לא בטבלה</span>
       <button class="link" data-pok="${e.id}">בדוק ואשר</button> <button class="link" data-pdel="${e.id}" style="color:var(--bad)">מחק</button>
@@ -584,7 +651,7 @@ async function loadHist() {
   HIST = data || []; drawHist();
 }
 function drawHist() {
-  const K = { absence: "היעדרות", cancel_mh: "ביטול מחפה", manual: "שינוי ידני", swap: "החלפה בין שני חיילים", extra: "תורנות נוספת" };
+  const K = { absence: "היעדרות", cancel_mh: "ביטול מחפה", manual: "שינוי ידני", swap: "החלפה בין שני חיילים", extra: "תורנות נוספת", table: "עריכה בטבלה" };
   $("hist").innerHTML = HIST.map((p, i) => {
     const prev = HIST[i + 1], ed = EDITS.find(e => e.publication_id === p.id), n = prev ? vdiff(prev.assign, p.assign).length : 0;
     const what = ed ? `עריכה: ${K[ed.kind] || ed.kind}${ed.who ? " · " + esc(ed.who) : ""}${ed.reverted_at ? " (בוטלה אחר כך)" : ""}`
