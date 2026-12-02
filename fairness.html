@@ -469,7 +469,7 @@ function lineOf(e) {
   const q = `${e.n} ${e.n === 1 ? ONE[e.type] : TYPE[e.type]}`, f = n => byName(n) && byName(n).g === "f";
   const m = { debt: `${e.who} ${f(e.who) ? "חייבת" : "חייב"} ל${e.to} ${q}`, settle: `${e.who} ${f(e.who) ? "החזירה" : "החזיר"} ל${e.to} ${q}`,
     cancel: `בוטל חוב של ${q} מ${e.who} ל${e.to}, ${e.zero ? "והחוסר אופס" : "ונשאר חוסר כללי"}`, conv: `הומר: ${3 * e.n} שמירות במקום ${e.n === 1 ? "מטבח" : e.n + " מטבחים"}, מ${e.who} ל${e.to}`,
-    gen: `${e.who}: ${e.n > 0 ? "עודף" : "חוסר"} כללי ${e.n > 0 ? "+" : ""}${e.n} ב${TYPE[e.type]}`, set: `${e.who}: היתרה ב${TYPE[e.type]} נקבעה ל-${e.n}`, mc: `${e.who}: ${e.n} מחפה בוטל`,
+    gen: `${e.who}: ${e.n > 0 ? "עודף" : "חוסר"} כללי ${e.n > 0 ? "+" : ""}${e.n} ב${TYPE[e.type]}`, set: `${e.who}: היתרה ב${TYPE[e.type]} נקבעה ל-${e.n < 0 ? "‎−" + (-e.n) : e.n}`, mc: `${e.who}: ${e.n} מחפה בוטל`,
     under: `${e.who}: לא ${f(e.who) ? "הגיעה" : "הגיע"} לפוטנציאל ב${TYPE[e.type]} בגלל מחסור במשבצות`, ununder: `${e.who}: הוסר הסימון "חסר" ב${TYPE[e.type]}`,
     done: `${e.who}: הביצוע בפועל ב${TYPE[e.type]} תוקן מ-${e.m} ל-${e.n}`, pot: `${e.who}: הפוטנציאל ב${TYPE[e.type]} תוקן מ-${e.m} ל-${e.n}`,
     ops: `${e.who}: ${f(e.who) ? "החליפה" : "החליף"} בהיעדרות מבצעית (לא ${f(e.who) ? "תועדף" : "יתועדף"} להשלמה עד סוף הטבלה)`, unops: `${e.who}: הוסר סימון ההיעדרות המבצעית`, note: `${e.who}: הערה` };
