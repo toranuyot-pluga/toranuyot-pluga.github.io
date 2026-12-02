@@ -56,6 +56,7 @@ col.d{width:44px} col.w{width:30px} col.p{width:42px}
 .sc.neg{background:var(--neg-bg);color:var(--neg)} .sc.pos{background:var(--pos-bg);color:var(--pos)} .sc.zero{color:var(--muted)}
 .tag{display:inline-block;border-radius:4px;padding:0 5px;font-size:.74rem;font-weight:700;background:#fff1cc;color:#633900}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--head);color:#fff;border-radius:99px;padding:8px 16px;font-weight:700;z-index:30}
+tr.frow{cursor:pointer}
 bdi{unicode-bidi:isolate}
 #boot{padding:20px;text-align:center;color:var(--muted)}
 </style>
@@ -201,9 +202,23 @@ function drawView() {
     const sc = v => `<span class="sc ${v < 0 ? "neg" : v > 0 ? "pos" : "zero"}">${num(v)}</span>`;
     $("view").innerHTML = `<p class="hint">ציון = מה שבוצע פחות הפוטנציאל, כולל היתרה מהטבלאות הקודמות. מינוס = יעשה יותר, פלוס = יעשה פחות.</p>
       <div class="tw"><table aria-label="טבלת צדק"><colgroup><col style="width:30%"><col><col><col></colgroup><thead><tr><th>חייל</th><th>שמירות</th><th>מטבחים</th><th>מחפה בוטל</th></tr></thead><tbody>` +
-      F.rows.map(x => `<tr${x.n === who ? ' style="background:var(--hit)"' : ""}><td style="text-align:right;font-weight:700;padding-inline-start:6px">${esc(x.n)}</td><td>${sc(x.g)}${x.under_g ? ' <span class="tag">חסר</span>' : ""}</td>
+      F.rows.map(x => `<tr${x.n === who ? ' style="background:var(--hit)"' : ""} class="frow" data-fn="${esc(x.n)}"><td style="text-align:right;font-weight:700;padding-inline-start:6px;text-decoration:underline dotted">${esc(x.n)}</td><td>${sc(x.g)}${x.under_g ? ' <span class="tag">חסר</span>' : ""}</td>
         <td>${x.ex ? '<span class="hint">פטור</span>' : sc(x.k)}${x.under_k ? ' <span class="tag">חסר</span>' : ""}</td><td>${x.cancelled_mh || ""}</td></tr>`).join("") + "</tbody></table></div>" +
-      (F.debts.length ? `<h2 style="margin-top:8px">החלפות פתוחות</h2><ul class="hint" style="margin:0">${F.debts.map(d => `<li>${esc(d.from)} חייב ${d.amount} ${d.type === "g" ? "שמירות" : "מטבחים"} ל${esc(d.to)}</li>`).join("")}</ul>` : "");
+      '<p class="hint">לחיצה על שם מציגה את ההסבר.</p><div id="fExp"></div>' +
+      (F.debts.length ? `<h2 style="margin-top:8px">חובות פתוחים</h2><ul class="hint" style="margin:0">${F.debts.map(d => `<li>${esc(d.from)} חייב/ת ${d.amount} ${d.type === "g" ? "שמירות" : "מטבחים"} ל${esc(d.to)}</li>`).join("")}</ul>` : "") +
+      // "החלפות החודש" (18.11): every swap in one table; it is also in the explanation of both soldiers
+      ((F.swaps || []).length ? `<h2 style="margin-top:8px">החלפות החודש</h2><div class="tw"><table><thead><tr><th>תאריך</th><th>סוג</th><th>במקום מי</th><th>מי עשה</th><th>תורנות</th><th>סיבה</th></tr></thead><tbody>${F.swaps.map(s => { const rev = s.kind === "settle";
+        return `<tr><td>${dm(s.at.slice(0, 10))}</td><td>${{ debt: "החלפה", settle: "החזר", conv: "המרה 3:1" }[s.kind] || ""}</td><td>${esc(rev ? s.b : s.a)}</td><td>${esc(rev ? s.a : s.b)}</td><td style="font-size:.8rem">${(s.sh || []).map(esc).join(", ") || `${s.n} ${s.type === "g" ? "שמירות" : "מטבחים"}`}</td><td style="font-size:.8rem">${esc(s.why || "")}</td></tr>`; }).join("")}</tbody></table></div>` : "");
+    // the explanation of one soldier: exemptions, open debts, and what happened (18.11; the editors' notes are not here)
+    $("view").querySelectorAll("tr.frow").forEach(tr => tr.onclick = () => { const x = F.rows.find(r => r.n === tr.dataset.fn), my = (p.assign || []).filter(a => a.who === x.n);
+      const ex = (x.tmp || []).map(t => `${t.k === "exK" ? "פטור/ה זמנית ממטבחים" : "פטור/ה זמנית משמירות"} מ-${dm(t.from)}${t.to ? ` עד ${dm(t.to)}` : ""}`).concat(x.ex ? ["פטור/ה ממטבחים"] : []).concat(x.exG ? ["פטור/ה משמירות"] : []);
+      const debts = F.debts.filter(d => d.from === x.n || d.to === x.n).map(d => d.from === x.n ? `חייב/ת ${d.amount} ${d.type === "g" ? "שמירות" : "מטבחים"} ל${d.to}` : `מגיע ${d.amount} ${d.type === "g" ? "שמירות" : "מטבחים"} מ${d.from}`);
+      $("fExp").innerHTML = `<div class="card" style="margin:6px 0"><h2>${esc(x.n)} · ${esc(x.d || "")}</h2>
+        <p>שמירות ${sc(x.g)} · מטבחים ${x.ex ? "פטור/ה" : sc(x.k)}${x.cancelled_mh ? ` · מחפה בוטל: ${x.cancelled_mh}` : ""}</p>
+        <p class="hint">בטבלה הזו: ${my.filter(a => a.k === "g").length} שמירות · ${my.filter(a => a.k === "k").length} מטבחים</p>
+        ${ex.length ? `<p>${ex.map(esc).join(" · ")}</p>` : ""}${debts.map(t => `<p>${esc(t)}</p>`).join("")}
+        <ul class="hint" style="margin:0">${((F.notes || {})[x.n] || []).map(t => `<li>${esc(t)}</li>`).join("") || "<li>אין רישומים.</li>"}</ul></div>`;
+      $("fExp").scrollIntoView({ block: "nearest" }); });
   }
 }
 function drawAll() {
