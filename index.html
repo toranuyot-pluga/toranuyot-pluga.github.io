@@ -21,6 +21,14 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);fon
 .emblem{width:64px;height:64px;border-radius:18px;background:rgba(255,255,255,.14);display:inline-flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);position:relative;z-index:1}
 .hero h1{font-family:var(--f-display);font-size:1.6rem;margin:12px 0 2px;position:relative;z-index:1}
 .hero p{margin:0;opacity:.85;font-size:.95rem;position:relative;z-index:1}
+/* דורון (3.12): "¡Vamos Argentina!" עם הדגל, רק במסך הבית של העורך */
+.vamos{position:relative;z-index:1;display:inline-flex;align-items:center;gap:10px;margin-top:14px;padding:7px 16px 7px 10px;border-radius:999px;
+  background:rgba(255,255,255,.13);box-shadow:inset 0 0 0 1px rgba(255,255,255,.28),0 6px 18px rgba(0,0,0,.18);backdrop-filter:blur(3px)}
+.vamos svg{width:42px;height:28px;border-radius:5px;box-shadow:0 2px 6px rgba(0,0,0,.25);transform-origin:left center;animation:flag 3.2s ease-in-out infinite}
+.vamos span{font-weight:800;font-style:italic;letter-spacing:.3px;font-size:1.05rem;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.vamos span b{color:#cfe6fb;font-weight:800}
+@keyframes flag{0%,100%{transform:skewY(0) scaleX(1)}50%{transform:skewY(-3deg) scaleX(.96)}}
+@media (prefers-reduced-motion:reduce){.vamos svg{animation:none}}
 .wrap{max-width:520px;margin:-52px auto 0;padding:0 max(14px,env(safe-area-inset-left,0px)) 32px;position:relative;z-index:2;display:flex;flex-direction:column;gap:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:14px;box-shadow:0 8px 24px rgba(16,32,64,.08)}
 html.dark .card{box-shadow:none}
@@ -71,6 +79,18 @@ bdi{unicode-bidi:isolate}
   </div>
   <h1>טבלת תורנויות</h1>
   <p>שמירות ומטבחים · שיבוץ אוטומטי והוגן</p>
+  <div class="vamos" id="vamos" dir="ltr" lang="es" hidden>
+    <svg viewBox="0 0 90 60" role="img" aria-label="דגל ארגנטינה">
+      <rect width="90" height="60" fill="#74ACDF"/><rect y="20" width="90" height="20" fill="#fff"/>
+      <g transform="translate(45 30)" fill="#F6B40E" stroke="#85340A" stroke-width=".4">
+        <g id="ray"><path d="M0-4.2 1-9.5 0-8.6-1-9.5z"/><path d="M0-4.2 .55-8.3-.55-8.3z" transform="rotate(22.5)"/></g>
+        <use href="#ray" transform="rotate(45)"/><use href="#ray" transform="rotate(90)"/><use href="#ray" transform="rotate(135)"/>
+        <use href="#ray" transform="rotate(180)"/><use href="#ray" transform="rotate(225)"/><use href="#ray" transform="rotate(270)"/><use href="#ray" transform="rotate(315)"/>
+        <circle r="4.3"/>
+      </g>
+    </svg>
+    <span>¡Vamos <b>Argentina</b>!</span>
+  </div>
 </header>
 
 <main class="wrap">
@@ -125,7 +145,7 @@ bdi{unicode-bidi:isolate}
 <script type="module">
 import { sb, whoAmI } from "./js/sb.js?v=20261202c";
 const $ = id => document.getElementById(id);
-const show = id => ["loading","login","home"].forEach(x => $(x).hidden = x !== id);
+const show = id => { ["loading","login","home"].forEach(x => $(x).hidden = x !== id); $("vamos").hidden = id !== "home"; };
 const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 
 async function draw() {
