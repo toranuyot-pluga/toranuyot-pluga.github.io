@@ -107,16 +107,9 @@ bdi{unicode-bidi:isolate}
     </label>
     <button class="btn" id="send">שלח לי קישור כניסה</button>
     <div id="loginMsg"></div>
-    <!-- 2.12: קוד מהמייל, למי שפותח את המייל במכשיר אחר (מחשב צבאי, טלפון אחר) -->
-    <div id="codeBox" hidden>
-      <label>קוד מהמייל
-        <span class="field"><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123456" dir="ltr"></span>
-      </label>
-      <button class="btn" id="verify">כניסה עם הקוד</button>
-    </div>
     <ol class="steps">
       <li><b class="n">1</b><span>מזינים את המייל של חשבון התורנויות ולוחצים "שלח".</span></li>
-      <li><b class="n">2</b><span>פותחים את המייל <b>באותו מכשיר</b> ולוחצים על הקישור. אם במייל יש גם קוד של 6 ספרות, אפשר במקום זה להקליד אותו כאן, גם כשהמייל פתוח במכשיר אחר.</span></li>
+      <li><b class="n">2</b><span>פותחים את המייל <b>באותו מכשיר</b> ולוחצים על הקישור.</span></li>
       <li><b class="n">3</b><span>נשארים מחוברים במכשיר הזה עד שלוחצים "התנתק".</span></li>
     </ol>
   </section>
@@ -174,18 +167,8 @@ $("send").onclick = async () => {
   $("send").disabled = false; $("send").textContent = "שלח לי קישור כניסה";
   $("loginMsg").innerHTML = error
     ? `<div class="msg bad">השליחה נכשלה: ${error.message}</div>`
-    : '<div class="msg ok">✓ נשלח. לוחצים על הקישור במייל באותו מכשיר. אם במייל יש קוד, אפשר גם להקליד אותו למטה.</div>';
-  if (!error) { $("codeBox").hidden = false; $("code").focus(); }
+    : '<div class="msg ok">✓ נשלח. פתח/י את המייל באותו מכשיר ולחץ/י על הקישור.</div>';
 };
-$("verify").onclick = async () => {
-  const email = $("email").value.trim(), token = $("code").value.replace(/\D/g, "");
-  if (token.length < 6) { $("loginMsg").innerHTML = '<div class="msg bad">הקוד במייל הוא 6 ספרות.</div>'; return; }
-  $("verify").disabled = true; $("verify").textContent = "בודק…";
-  const { error } = await sb.auth.verifyOtp({ email, token, type: "email" });
-  $("verify").disabled = false; $("verify").textContent = "כניסה עם הקוד";
-  if (error) $("loginMsg").innerHTML = `<div class="msg bad">${/expired|invalid/i.test(error.message) ? "הקוד לא נכון או שפג תוקפו. אפשר לשלוח מייל חדש." : "הכניסה נכשלה: " + error.message}</div>`;
-};
-$("code").addEventListener("keydown", e => { if (e.key === "Enter") $("verify").click(); });
 $("email").addEventListener("keydown", e => { if (e.key === "Enter") $("send").click(); });
 $("out").onclick = async () => { await sb.auth.signOut(); show("login"); };
 $("copyView").onclick = async () => { try { await navigator.clipboard.writeText($("viewUrl").textContent); $("copyView").textContent = "הועתק ✓"; setTimeout(() => $("copyView").textContent = "העתק", 2000); } catch { getSelection().selectAllChildren($("viewUrl")); } };
