@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<script src="./js/display.js?v=20261202c"></script>
+<script src="./js/display.js?v=20261220a"></script>
 <title>הגדרות – טבלת תורנויות</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700&display=swap">
 <style>
@@ -66,6 +66,21 @@ bdi{unicode-bidi:isolate}
     </div>
   </div>
 
+  <div class="card">
+    <h2>שעת עליית משמר (עלמ"ש)</h2>
+    <p class="hint">כשהחטיבה משנה את שעת העלמ"ש, מעדכנים כאן. השעה לא משנה את עקרון השיבוץ, אבל המנוע מתחשב בה:</p>
+    <ul class="hint" style="margin:0;padding-inline-start:18px">
+      <li>חייל שחוזר מהבית או מחופשה <b>לפני</b> העלמ"ש יכול לשמור מאותו ערב, ועדיף שלא.</li>
+      <li>חייל שחוזר <b>אחרי</b> העלמ"ש לא שומר עד העלמ"ש הבא, אלא אם אין ברירה.</li>
+      <li>עלמ"ש שנופל בזמן חופשה של החייל הוא שיקול נוסף.</li>
+    </ul>
+    <p class="hint">מקלידים שעה ודקות, למשל 12:00 או 15:30.</p>
+    <div class="grid">
+      <label>א'–ד'<input id="mDay" inputmode="numeric" placeholder="13:30"></label>
+      <label>חמישי (לכל הסופ"ש)<input id="mThu" inputmode="numeric" placeholder="08:30"></label>
+    </div>
+  </div>
+
   <div class="row"><button id="save">שמור הגדרות</button><span id="msg"></span></div>
   <p class="hint" id="last"></p>
 
@@ -84,8 +99,8 @@ bdi{unicode-bidi:isolate}
   </div>
 </div>
 <script type="module">
-import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261202c";
-import { makeXlsx } from "./js/xlsx.js?v=20261202c";
+import { sb, requireEditor, getSettings } from "./js/sb.js?v=20261220a";
+import { makeXlsx } from "./js/xlsx.js?v=20261220a";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const DAY = 864e5, dt = s => Date.parse(s + "T00:00:00Z"), iso = t => new Date(t).toISOString().slice(0, 10);
@@ -134,7 +149,7 @@ function draw() {
           <span class="next" data-nx="${esc(t)}|${esc(k)}"></span>
           <span class="who">${who.length ? esc(who.join(", ")) : "אין חיילים בסבב הזה"}</span></label>`; }).join("")}</div></div>`).join("");
   document.querySelectorAll("[data-t]").forEach(i => { i.oninput = () => preview(i); preview(i); });
-  $("hm").value = S.honorMonths; $("vOut").value = S.vac.out; $("vBack").value = S.vac.back; $("vBackH").value = S.vac.backHarig;
+  $("hm").value = S.honorMonths; $("vOut").value = S.vac.out; $("vBack").value = S.vac.back; $("vBackH").value = S.vac.backHarig; $("mDay").value = S.mount.day; $("mThu").value = S.mount.thu;
   $("last").textContent = row && row.updated_by !== "initial" ? `נשמר לאחרונה ב-${new Date(row.updated_at).toLocaleString("he-IL")}` : "";
 }
 // under each round: the closings that follow, so a mistake is visible before saving
@@ -160,6 +175,8 @@ $("save").onclick = async () => {
   const toHM = v => { const m = String(v || "").trim().match(/^(\d{1,2})(?::?(\d\d))?$/); return m && +m[1] < 24 && (!m[2] || +m[2] < 60) ? `${String(+m[1]).padStart(2, "0")}:${m[2] || "00"}` : null; };
   const vo = toHM($("vOut").value), vb = toHM($("vBack").value), vh = toHM($("vBackH").value);
   if (!vo || !vb || !vh) bad.push("שעות חופשה (למשל 12:00)"); else next.vac = { out: vo, back: vb, backHarig: vh };
+  const md = toHM($("mDay").value), mt = toHM($("mThu").value);
+  if (!md || !mt) bad.push('שעת עלמ"ש (למשל 13:30)'); else next.mount = { day: md, thu: mt };
   if (bad.length) { $("msg").innerHTML = `<span class="msg bad">לא נשמר. לבדוק: ${bad.map(esc).join(" · ")}</span>`; return; }
   $("save").disabled = true; $("msg").textContent = "שומר…";
   const { error } = await sb.from("settings").upsert({ key: "main", value: next, updated_at: new Date().toISOString(), updated_by: me.email });

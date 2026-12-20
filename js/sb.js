@@ -30,9 +30,10 @@ export const DEFAULT_SETTINGS = {
   rounds: { "1/3": { period: 21, anchor: { "1": "2026-11-26", "2": "2026-12-03", "3": "2026-12-10" } },
             "11/3": { period: 14, anchor: { "א": "2026-12-03", "ב": "2026-11-26" } } },
   honorMonths: 2,
-  vac: { out: "12:00", back: "12:00", backHarig: "15:00" }   // default vacation hours (1.6): out the day before, back the day after
+  vac: { out: "12:00", back: "12:00", backHarig: "15:00" },  // default vacation hours (1.6): out the day before, back the day after
+  mount: { day: "13:30", thu: "08:30" }                     // עליית משמר (16.11; editable from 20.12, a new brigade order)
 };
 export async function getSettings() {
   const { data } = await sb.from("settings").select("value").eq("key", "main").maybeSingle();
-  const v = (data && data.value) || {}; return Object.assign({}, DEFAULT_SETTINGS, v, { vac: Object.assign({}, DEFAULT_SETTINGS.vac, v.vac || {}) });
+  const v = (data && data.value) || {}; return Object.assign({}, DEFAULT_SETTINGS, v, { vac: Object.assign({}, DEFAULT_SETTINGS.vac, v.vac || {}), mount: Object.assign({}, DEFAULT_SETTINGS.mount, v.mount || {}) });
 }
