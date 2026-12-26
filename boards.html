@@ -940,7 +940,7 @@ async function publish(r, C) {
   const S = Object.fromEntries(sol.data.map(x => [x.id, x.data]));
   const big = f.data.filter(x => S[x.soldier_id] && !S[x.soldier_id].off && (Math.abs(x.bal_g) >= 4 || Math.abs(x.bal_k) >= 4) && !x.big_ok).map(x => S[x.soldier_id].n);
   if (r.result.checks.pinBad && r.result.checks.pinBad.length) { box.innerHTML = `<div class="msg bad">🚨 אי אפשר לפרסם: תורנות שנקבעה מראש סותרת אילוץ קשיח (24.11). תקן בשלב 3 והפעל שיבוץ מחדש.</div>`; return; }
-  if (big.length) { box.innerHTML = `<div class="msg bad">🚨 אי אפשר לפרסם: יתרה של 4 ומעלה שלא אושרה (2.4): ${big.map(esc).join(", ")}. אשר במסך "טבלת צדק" ונסה שוב.</div>`; return; }
+  if (big.length) { box.innerHTML = `<div class="msg bad">🚨 אי אפשר לפרסם: יתרה של 4 ומעלה שלא אושרה (2.4): ${big.map(esc).join(", ")}. <a href="fairness.html">לאישור בראש טבלת הצדק ←</a> אחר כך חוזרים לכאן ולוחצים שוב על פרסום.</div>`; return; }
   const n = C.severe.length + C.warn.length + (C.ng.length ? 1 : 0);
   box.innerHTML = `<div class="card" style="margin-top:8px"><h2>לפרסם את "${esc(cur.title)}" לכולם?</h2>
     ${n ? `<div class="msg ${C.severe.length ? "bad" : "warn"}">${n === 1 ? `נשארה אזהרה אחת${C.severe.length ? ", והיא חמורה" : ""}` : `נשארו ${n} אזהרות${C.severe.length ? `, מתוכן ${C.severe.length} חמורות` : ""}`}. אפשר לפרסם גם כך (22.11).</div>` : '<div class="msg ok">✓ אין אזהרות.</div>'}

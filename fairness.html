@@ -139,7 +139,7 @@ function draw() {
       const qty = e => e.amount === 1 ? (e.type === "k" ? "מטבח אחד" : "שמירה אחת") : `${e.amount} ${TYPE[e.type]}`;
       const dl = owes.map(e => `${ow(x.id)} ${qty(e)} ל${esc(name(e.other_id) || e.other_who)}`).concat(owed.map(e => `מגיע ${fem(x.id) ? "לה" : "לו"} ${qty(e)} מ${esc(name(e.soldier_id) || e.who)}`));
       const big = Math.abs(f.bal_g || 0) >= 4 || Math.abs(f.bal_k || 0) >= 4;
-      if (big && !f.big_ok) bigs.push(x.n);
+      if (big && !f.big_ok) bigs.push(x);
       h += `<tr class="srow" tabindex="0" data-id="${x.id}"><td class="name" style="background:var(${col(x.d)})">${esc(x.n)}${f.note ? " 📝" : ""}${pendFor(x.n).length ? ' <span class="tag">ממתין</span>' : ""}${big ? (f.big_ok ? ' <span class="tag" style="background:#e0f2e3;color:#14532d">4+ אושר</span>' : ' <span class="tag" style="background:#fde3e3;color:#9c1c1c">⚠ 4+ לאישור</span>') : ""}</td>
         ${""}<td>${sc(f.bal_g || 0)}${f.under_g ? ' <span class="tag">חסר</span>' : ""}</td>
         <td>${x.exK ? '<span class="hint">פטור</span>' : sc(f.bal_k || 0)}${f.under_k ? ' <span class="tag">חסר</span>' : ""}${f.extra_k ? ' <span class="tag">מטבח נוסף</span>' : ""}</td>
@@ -154,7 +154,11 @@ function draw() {
   if (left.length && (sg || sk)) h += `<tr><td colspan="6" style="font-size:.82rem;text-align:right">הסבר לסכום: ${left.map(e => e.kind === "convert" ? `<bdi dir="ltr">−${e.data.guards}</bdi> שמירות אצל ${esc(name(e.soldier_id) || e.who)}: המרה 3:1 (יתאזן כשהשמירות יבוצעו)` : `${e.data.keep > 0 ? "+" : "−"}${e.amount} ${TYPE[e.type]} אצל ${esc(name(e.data.keepId) || e.data.keepWho)}, כי ${esc(e.data.leftWho)} עזב עם חוב`).join(" · ")}</td></tr>`;
   $("tb").innerHTML = h;
   drawAlerts(open);
-  $("bigBox").innerHTML = bigs.length ? `<div class="msg bad">⚠ יתרה של 4 ומעלה דורשת אישור רס"פ (2.4): ${bigs.map(esc).join(", ")}. לאישור: לוחצים על החייל ומסמנים "הרס"פ אישר".</div>` : "";
+  // the approval itself is right here (Doron, 26.12): one button per soldier
+  $("bigBox").innerHTML = bigs.length ? `<div class="msg bad">⚠ יתרה של 4 ומעלה דורשת אישור רס"פ, ובלעדיו אי אפשר לפרסם:
+      ${bigs.map(x => { const f = F[x.id], v = [["bal_g", "שמירות"], ["bal_k", "מטבחים"]].filter(([k]) => Math.abs(f[k] || 0) >= 4).map(([k, t]) => `${num(f[k])} ${t}`).join(", ");
+        return `<div class="row" style="margin-top:6px;align-items:center"><span>${esc(x.n)}: ${v}</span><button data-big="${x.id}">אשר יתרה</button></div>`; }).join("")}</div>` : "";
+  $("bigBox").querySelectorAll("[data-big]").forEach(b => b.onclick = () => approveBig(b.dataset.big, b));
   drawManual(); drawSwaps(); drawPending();
   $("tb").querySelectorAll("tr.srow").forEach(r => { const o = () => explain(r.dataset.id); r.onclick = o; r.onkeydown = e => { if (e.key === "Enter") o(); }; });
   $("debts").innerHTML = open.length ? open.map(e => `<div class="row" style="justify-content:space-between;border-top:1px solid var(--soft);padding-top:6px">
@@ -163,6 +167,16 @@ function draw() {
   $("debts").querySelectorAll("[data-close]").forEach(b => b.onclick = () => closeDebt(b.dataset.close));
   const KIND = { edit: "עריכה", debt: "החלפה / חוב", manual: "תיקון ידני", close: "סגירת לוח", debt_closed: "חוב נסגר", convert: "המרה 3:1", left_debt: "חייל עזב עם חוב" };
   $("log").innerHTML = EV.slice(0, 40).map(e => `<li><b>${KIND[e.kind] || e.kind}</b> · ${when(e.at)} · ${esc(e.by || "")}<br>${esc(describe(e))}${e.note ? ` · הערה: ${esc(e.note)}` : ""}</li>`).join("") || '<li class="hint">עוד אין שינויים.</li>';
+}
+// approves only the balance that is on the screen: if another editor changed it meanwhile, nothing is approved
+async function approveBig(id, btn) {
+  const f = F[id]; btn.disabled = true; status("busy", "שומר…");
+  const { data, error } = await sb.from("fairness").update({ big_ok: true }).eq("soldier_id", id).eq("bal_g", f.bal_g).eq("bal_k", f.bal_k).select("*").maybeSingle();
+  if (error || !data) { btn.disabled = false; status("bad", error ? "לא נשמר: " + error.message : "היתרה השתנתה בינתיים. רענן את הדף ובדוק שוב."); return; }
+  F[id] = data;
+  const ev = await sb.from("fairness_events").insert({ kind: "manual", soldier_id: id, who: name(id), data: { big_ok: [false, true] } }).select("*").single();
+  if (!ev.error) EV.unshift(ev.data);
+  status("ok", "אושר ✓"); draw();
 }
 function describe(e) {
   if (e.kind === "debt") return `${name(e.other_id) || e.other_who} כיסה ${e.amount} ${TYPE[e.type]} של ${name(e.soldier_id) || e.who}` + (e.data && e.data.nums === false ? " (בלי שינוי במספרים)" : "");
