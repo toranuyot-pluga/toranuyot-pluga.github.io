@@ -335,7 +335,7 @@ document.addEventListener("click", e => {
     L.g[d] = JSON.parse(JSON.stringify(L.g[y] || {})); L.n[d] = JSON.parse(JSON.stringify(L.n[y] || {}));
     tidy(); draw(); save();
   } else if (b.dataset.k) {
-    const d = b.dataset.k; L.k[d] = Math.max(0, Math.min(6, (L.k[d] || 0) + +b.dataset.v)); if (!L.k[d]) delete L.k[d];
+    const d = b.dataset.k; L.k[d] = Math.max(0, Math.min(6, (L.k[d] || 0) + +b.dataset.v)); if (!L.k[d]) delete L.k[d]; kwStale(L, d);
     draw(); save();
   } else if (b.dataset.t) { tab = b.dataset.t; draw(); }
   else if (b.dataset.go2) { tab = b.dataset.go2; draw(); scrollTo(0, 0); }
@@ -665,11 +665,13 @@ function drawEx() {
   $("xBody").querySelectorAll("[data-xd]").forEach(b => b.onclick = () => { const x = X[+b.dataset.xd], v = b.dataset.v; if (x.dec === v) return;
     // "ours" adds the duty, "ignore" takes it out again
     if (x.k === "g") { const q = ((L.g[x.d] ||= {})[x.pos] ||= []); if (v === "ours" && !q.includes(x.h)) q.push(x.h); if (v === "ignore" && q.includes(x.h)) q.splice(q.indexOf(x.h), 1); }
-    else { L.k[x.d] = Math.max(0, (L.k[x.d] || 0) + (v === "ours" ? 1 : x.dec === "ours" ? -1 : 0)); if (!L.k[x.d]) delete L.k[x.d]; }
+    else { L.k[x.d] = Math.max(0, (L.k[x.d] || 0) + (v === "ours" ? 1 : x.dec === "ours" ? -1 : 0)); if (!L.k[x.d]) delete L.k[x.d]; kwStale(L, x.d); }
     x.dec = v; tidy(); save(); setTotals(); drawEx(); });
 }
 
 // step 4: Friday–Saturday kitchens (4.3): one kitchen for the weekend, or split between two soldiers; unequal counts ask (22.11: not blocking)
+// a kitchen changed by hand: the weekend's saved counts are read again from the board (26.12)
+function kwStale(L, d) { if (L.kw && [5, 6].includes(dow(d))) delete L.kw[dow(d) === 6 ? addDays(d, -1) : d]; }
 function weekends() {
   const L = cur.layout, out = []; L.kw ||= {};
   for (const d of days(cur.start_date, cur.end_date)) if (dow(d) === 5 && d < cur.end_date) {
@@ -687,7 +689,7 @@ function setWeekend(fri, dec) {
 function drawWk() {
   const W = weekends();
   $("wBody").innerHTML = W.length ? `<ul class="mon">${W.map(w => `<li><span><b>שישי–שבת ${dm(w.fri)}–${dm(w.sat)}</b> · בלוח: שישי ${w.f}, שבת ${w.s}${w.unequal ? ' <span class="mtag" style="background:#fff1cc;color:#633900">מספר תאים לא שווה</span>' : ""}</span>
-      ${w.dec === "none" && !(w.f && w.s) ? '<span class="hint">יש מטבח רק באחד הימים</span>' : `<span class="row"><button class="${w.dec === "one" ? "" : "ghost"}" data-wk="${w.fri}" data-v="one">מטבח אחד</button><button class="${w.dec === "split" ? "" : "ghost"}" data-wk="${w.fri}" data-v="split">לפצל לשני חיילים</button>${!w.dec ? ' <span style="color:var(--bad);font-weight:700">לא הוחלט</span>' : ""}</span>`}</li>`).join("")}</ul>`
+      ${w.dec === "none" && !(w.f && w.s) ? `<span class="hint">${w.f || w.s ? `יש מטבח רק ב${w.f ? "שישי" : "שבת"}` : "אין מטבחים בסופ\"ש הזה"}</span>` : `<span class="row"><button class="${w.dec === "one" ? "" : "ghost"}" data-wk="${w.fri}" data-v="one">מטבח אחד</button><button class="${w.dec === "split" ? "" : "ghost"}" data-wk="${w.fri}" data-v="split">לפצל לשני חיילים</button>${!w.dec ? ' <span style="color:var(--bad);font-weight:700">לא הוחלט</span>' : ""}</span>`}</li>`).join("")}</ul>`
     : '<p class="hint">אין סופ"ש בטווח הלוח.</p>';
   $("wBody").querySelectorAll("[data-wk]").forEach(b => b.onclick = () => setWeekend(b.dataset.wk, b.dataset.v));
 }
